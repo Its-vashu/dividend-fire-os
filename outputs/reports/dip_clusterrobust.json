@@ -1,0 +1,61 @@
+{
+  "generated": "2026-06-26T15:06:55",
+  "artifact_type": "research",
+  "note": "stock-level paired test \u2014 each stock = 1 independent obs, immune to intra-stock clustering",
+  "targets": {
+    "3.0": {
+      "n_stocks": 47,
+      "median_dip_minus_random": -0.852,
+      "mean_dip_minus_random": -1.288,
+      "sign_test": {
+        "n_pairs": 47,
+        "dip_better": 2,
+        "random_better": 45,
+        "p_two_sided": 0.0
+      },
+      "wilcoxon": {
+        "n": 47,
+        "W_plus": 36.0,
+        "z": -5.59,
+        "p": 0.0
+      },
+      "stocks_dip_beats_random": 2
+    },
+    "5.0": {
+      "n_stocks": 47,
+      "median_dip_minus_random": -1.31,
+      "mean_dip_minus_random": -1.796,
+      "sign_test": {
+        "n_pairs": 47,
+        "dip_better": 4,
+        "random_better": 43,
+        "p_two_sided": 0.0
+      },
+      "wilcoxon": {
+        "n": 47,
+        "W_plus": 24.0,
+        "z": -5.71,
+        "p": 0.0
+      },
+      "stocks_dip_beats_random": 4
+    },
+    "8.0": {
+      "n_stocks": 47,
+      "median_dip_minus_random": -1.781,
+      "mean_dip_minus_random": -2.478,
+      "sign_test": {
+        "n_pairs": 47,
+        "dip_better": 3,
+        "random_better": 44,
+        "p_two_sided": 0.0
+      },
+      "wilcoxon": {
+        "n": 47,
+        "W_plus": 39.0,
+        "z": -5.56,
+        "p": 0.0
+      },
+      "stocks_dip_beats_random": 3
+    }
+  }
+}

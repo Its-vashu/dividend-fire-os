@@ -1,0 +1,22 @@
+#!/bin/bash
+WHITELIST='market_calendar profit_assured_engine'
+new_root_py=$(git diff --cached --name-only --diff-filter=A | grep '^[^/]*\.py$' || true)
+for f in $new_root_py; do
+  name="${f%.py}"
+  if ! echo "$WHITELIST" | grep -qw "$name"; then
+    echo "ERROR: New .py at root not allowed: $f"
+    echo "Move to engines/<category>/ or shared/ or app/"
+    exit 1
+  fi
+done
+
+# --- Secret guard (Rule #10 + #43): block anything that looks like a Telegram bot token ---
+# Shape: 8-10 digits, a colon, then 35 letters/digits.
+TOKEN_SHAPE='[0-9]{8,10}:[A-Za-z0-9_-]{35}'
+leaked=$(git diff --cached --diff-filter=d -U0 | grep '^+' | grep -E "$TOKEN_SHAPE" || true)
+if [ -n "$leaked" ]; then
+  echo "ERROR: Commit blocked - staged changes contain what looks like a Telegram bot token."
+  echo "Remove the token from the staged files. Secrets live ONLY in env vars /"
+  echo "GitHub Secrets - never in the repo (Rule #10 + #43)."
+  exit 1
+fi

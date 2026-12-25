@@ -1,0 +1,68 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# The bundled data snapshot — assets/pack/answer_pack.json — is deliberately NOT listed
+# here, and the rule that used to list it has been removed. It could not do the job it
+# claimed, and it broke the build:
+#
+#   * pubspec.yaml declares that exact path as an asset, so a fresh clone with no file
+#     there dies on "No file or variants found for asset" before any code compiles. The
+#     path therefore has to be TRACKED. What git carries is a placeholder `{}`:
+#     pack_loader.dart parses it into an empty pack and the screens render their empty
+#     state — no number is invented to fill the hole (Rule #30).
+#   * `python mobile/tool/sync_pack.py` then overwrites it LOCALLY with the real snapshot.
+#     Git cannot ignore a path it already tracks, so no line in this file could keep that
+#     local copy out of a commit anyway.
+#
+# What actually keeps the real copy uncommitted (Rule #10):
+#   * sync_pack.py sets `git update-index --skip-worktree` on the file after copying, so
+#     the real content is invisible to `git status` and cannot be staged by `git add -A`.
+#     `python mobile/tool/sync_pack.py --restore` puts the `{}` placeholder back and
+#     clears the flag.
+#   * the daily cron stages an explicit pathspec list under outputs/ — never mobile/.
+#
+# Limit: a copy or zip of the folder still takes the real file with it. Run
+# `sync_pack.py --restore` before you share the folder.

@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% block title %}Dividend Goal — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Dividend Goal</h1>
+<p class="text-sm text-slate-500 mb-4">Progress to ₹25,000/month passive income. Real holdings, real (yfinance) dividends — no estimates presented as fact.</p>
+
+{% if verification and verification.portfolio %}
+  {% set vp = verification.portfolio %}
+  {% set na = verification.alerts.get('NEEDS_ATTENTION') if verification.alerts else None %}
+  <div class="bg-white border rounded-lg p-3 mb-4 text-xs">
+    <div class="font-semibold text-slate-700 mb-1">🔎 Dividend verifier <span class="font-normal text-slate-400">— independent cross-check of the headline number</span></div>
+    <div class="text-slate-600">Verified: <b>₹{{ vp.verified_monthly_dividend }}/mo</b>
+      · roadmap ₹{{ vp.roadmap_current_monthly_for_comparison }}/mo
+      (Δ ₹{{ vp.verified_vs_roadmap_delta_monthly }}) · 1-yr forward ₹{{ vp.forward_monthly_dividend_1y }}/mo</div>
+    {% if na %}
+      <div class="mt-1 text-amber-700">⚠ Needs attention:
+        {% for item in na %}<span class="inline-block bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 mr-1">{{ item }}</span>{% endfor %}
+      </div>
+    {% else %}
+      <div class="mt-1 text-green-700">✓ No holdings need attention</div>
+    {% endif %}
+    <div class="mt-1 text-slate-400">Split-guarded + ex-date cross-checked vs an independent price panel (multi-source verification). {{ verification._meta.last_verified }}</div>
+  </div>
+{% endif %}
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">
+    Goal data has not been generated yet. The button below builds it.
+    <div class="mt-2">
+      <button hx-post="/api/run/dividend_roadmap" hx-target="body" hx-swap="innerHTML"
+              class="px-3 py-1.5 rounded bg-slate-800 text-white text-xs hover:bg-slate-700">Run it now (local)</button>
+    </div>
+  </div>
+{% elif data.error %}
+  <div class="bg-red-50 border border-red-200 rounded p-4 text-sm">{{ data.error }}</div>
+{% else %}
+  {% include "_stale_banner.html" %}
+  {% set st = data.current_state %}
+  {% set dq = data.dividend_data_quality %}
+
+  <!-- Honesty banner: where the numbers come from -->
+  <div class="bg-slate-50 border rounded-lg p-3 mb-4 text-xs text-slate-600">
+    <div>Source: <b>{{ data.holdings_source }}</b></div>
+    {% if dq %}
+    <div class="mt-1">
+      Dividends:
+      <span class="text-green-700 font-semibold">{{ dq.live_yfinance }} live</span> /
+      <span class="text-amber-700">{{ dq.table_estimate }} estimated</span> /
+      <span class="text-slate-500">{{ dq.no_data }} unknown</span>
+      <span class="text-slate-400">(of {{ dq.stocks }} stocks — headline is only as good as this mix)</span>
+    </div>
+    {% endif %}
+    <div class="mt-1 text-slate-400">Generated {{ data.timestamp }}</div>
+  </div>
+
+  <!-- Progress bar -->
+  {% set pct = data.progress_pct or 0 %}
+  <div class="bg-white border rounded-lg p-4 mb-4">
+    <div class="flex items-baseline justify-between mb-1">
+      <span class="text-3xl font-bold text-green-700">₹{{ st.monthly_dividend|round|int }}</span>
+      <span class="text-sm text-slate-500">/ ₹{{ data.target_monthly }} per month</span>
+    </div>
+    <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
+      <div class="bg-green-600 h-3 rounded-full" style="width: {{ [pct, 100]|min }}%"></div>
+    </div>
+    <div class="mt-1 text-sm text-slate-600"><b>{{ pct }}%</b> of goal · gap ₹{{ data.gap_remaining|round|int }}/month
+      {% if data.next_milestone %}· next: {{ data.next_milestone.name }}{% endif %}</div>
+  </div>
+
+  <!-- Goal velocity: how fast, and honest years-to-goal at this pace -->
+  {% if velocity and velocity.status != 'insufficient_history' %}
+  <div class="bg-white border rounded-lg p-4 mb-4">
+    <div class="text-xs uppercase text-slate-400 mb-1">Goal velocity (blended pace)</div>
+    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <span class="text-lg font-bold {{ 'text-green-700' if velocity.on_track_20y else 'text-amber-700' }}">+₹{{ velocity.velocity_per_month }}/mo <span class="text-xs font-normal text-slate-500">per month</span></span>
+      <span class="text-sm">at this pace: <b>{{ velocity.years_to_goal if velocity.years_to_goal is not none else '—' }} yr</b> to ₹25k</span>
+      <span class="text-xs text-slate-500">needed for 20y: ₹{{ velocity.needed_velocity_20y }}/mo per month</span>
+      <span class="px-1.5 py-0.5 rounded text-[10px] {{ 'bg-green-100 text-green-800' if velocity.on_track_20y else 'bg-amber-100 text-amber-800' }}">{{ 'on track (20y)' if velocity.on_track_20y else 'behind — accelerate SIP + income' }}</span>
+    </div>
+    {% if velocity.target_20y_nominal %}
+    <div class="mt-2 pt-2 border-t flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <span class="text-[10px] uppercase text-slate-400">Inflation-adjusted (real)</span>
+      <span class="text-sm">₹25k today = <b>₹{{ "{:,.0f}".format(velocity.target_20y_nominal) }}</b> in 20y <span class="text-xs text-slate-500">@ {{ velocity.inflation_pct }}% (assumption)</span></span>
+      {% if velocity.current_purchasing_power_pct is not none %}<span class="text-xs">purchasing power: <b>{{ velocity.current_purchasing_power_pct }}%</b> of real goal</span>{% endif %}
+      {% if velocity.real_years_to_goal is not none %}<span class="text-xs">in today's money: <b>{{ velocity.real_years_to_goal }} yr</b></span>{% endif %}
+      <span class="text-xs text-slate-500">needed REAL pace: ₹{{ velocity.needed_velocity_20y_real }}/mo per month</span>
+      {% if velocity.real_status == 'target_outpaces_pace' %}<span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800">a flat pace can't catch inflation — needs dividend GROWTH + rising SIP/income</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="text-[11px] text-slate-400 mt-1">Nominal years ignore inflation (optimistic). ₹25k is in TODAY's value — the real target inflates. Blended straight-line, NOT a forecast (measured, no predictions). Accelerant = SIP + income, not a constant ₹/mo pace.</div>
+  </div>
+  {% endif %}
+
+  <!-- FIRE projection: Monte-Carlo probability + required SIP for the bigger goal -->
+  {% if fire and fire.scenario_base_currentSIP_noincome_growth %}
+  <div class="bg-white border rounded-lg p-4 mb-4">
+    <div class="text-xs uppercase text-slate-400 mb-1">FIRE projection — probability of ₹{{ "{:,.0f}".format(fire.target_monthly_today) }}/mo (today's value)</div>
+    <div class="text-[11px] text-slate-500 mb-2">
+      Monte-Carlo ({{ fire.assumptions.n_sims }} sims) over an <b>assumed</b> {{ fire.assumptions.mean_return_pct }}%±{{ fire.assumptions.vol_pct }}% return, {{ fire.assumptions.equity_div_yield_pct }}% yield, {{ fire.assumptions.inflation_pct }}% inflation on ₹{{ "{:,.0f}".format(fire.assumptions.current_corpus) }} corpus. NOT a forecast — it captures sequence-of-return risk. Target is in TODAY's value, so the nominal target inflates.
+    </div>
+    <div class="overflow-x-auto"><table class="w-full text-sm border">
+      <thead class="bg-slate-100 text-left"><tr>
+        <th class="p-2">Horizon</th>
+        <th class="p-2 text-right">P(reach) @ ₹{{ fire.assumptions.monthly_sip|round|int }} SIP</th>
+        <th class="p-2 text-right">P(reach) @ +15%/yr income</th>
+        <th class="p-2 text-right">corpus p50</th>
+        <th class="p-2 text-right">corpus needed</th>
+        <th class="p-2 text-right">required SIP</th>
+      </tr></thead>
+      <tbody>
+      {% for b in fire.scenario_base_currentSIP_noincome_growth %}
+      {% set ig = fire.scenario_income_growth_15pct[loop.index0] %}
+      <tr class="border-t">
+        <td class="p-2 font-medium">{{ b.years }}y</td>
+        <td class="p-2 text-right {{ 'text-green-700' if b.prob_reach_target_pct >= 50 else 'text-red-600' }}">{{ b.prob_reach_target_pct }}%</td>
+        <td class="p-2 text-right {{ 'text-green-700' if ig.prob_reach_target_pct >= 50 else 'text-amber-700' }}">{{ ig.prob_reach_target_pct }}%</td>
+        <td class="p-2 text-right">₹{{ "{:,.0f}".format(b.corpus_p50) }}</td>
+        <td class="p-2 text-right text-slate-500">₹{{ "{:,.0f}".format(b.needed_corpus) }}</td>
+        <td class="p-2 text-right">₹{{ "{:,.0f}".format(b.required_monthly_sip_for_target) }}/mo</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="text-[11px] text-slate-700 mt-2 bg-amber-50 border border-amber-200 rounded p-2">{{ fire.verdict }}</div>
+    <div class="text-[11px] text-slate-400 mt-1">The dominant lever is SIP size (income), not market return. A REIT/InvIT high-yield sleeve lowers the corpus needed (see fire_projection.json <code>scenario_highyield_sleeve_25pct_reit_invit</code>).</div>
+  </div>
+  {% endif %}
+
+  <!-- GOAL TIMELINE ENGINE (P0.1): canonical years-to-goal recalc, constraint map, allocation, ladder kill -->
+  {% if timeline and not timeline.error %}
+  {% set tg = timeline.years_to_goal %}
+  {% set ks = timeline.ladder_subreport.kill_criterion_result %}
+  <div class="bg-white border rounded-lg p-4 mb-4">
+    <div class="flex items-center justify-between mb-1">
+      <div class="text-xs uppercase text-slate-400">Goal Timeline — Rs {{ "{:,.0f}".format(timeline.target_monthly_real) }}/mo (real) · recomputed every run</div>
+      <button hx-post="/api/run/goal_timeline" hx-target="body" hx-swap="innerHTML"
+              class="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[10px] hover:bg-slate-200">recalc</button>
+    </div>
+    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 mb-2">
+      <span class="text-2xl font-bold text-slate-800">{{ tg.p50 }} yr <span class="text-xs font-normal text-slate-500">P50 (median)</span></span>
+      <span class="text-sm text-slate-600">band <b>{{ tg.p10 }}</b>–<b>{{ tg.p90 }}</b> yr (P10–P90)</span>
+      <span class="text-xs text-slate-500">at configured SIP Rs {{ "{:,.0f}".format(timeline.inputs.contribution.configured_sip_monthly) }}/mo (+{{ timeline.inputs.contribution.configured_sip_stepup_pct }}%/yr), 6% real, needed ~Rs {{ "{:,.0f}".format(tg.needed_corpus) }}</span>
+    </div>
+    <div class="text-xs text-slate-600 mb-3">If contribution were FIXED forever:
+      Rs 3k → <b>{{ tg.scenarios.fixed_3000.deterministic_years }}y</b> ·
+      Rs 6k → <b>{{ tg.scenarios.fixed_6000.deterministic_years }}y</b> ·
+      Rs 10k → <b>{{ tg.scenarios.fixed_10000.deterministic_years }}y</b>
+      <span class="text-slate-400">— the contribution (income) is the binding lever, not the market assumption.</span>
+    </div>
+
+    <!-- Constraint map: required FLAT monthly contribution -->
+    <div class="text-[11px] uppercase text-slate-400 mb-1">Required flat Rs/mo to reach ~Rs {{ "{:,.0f}".format(timeline.constraint_map.needed_corpus_mid) }} by horizon</div>
+    <div class="overflow-x-auto mb-3"><table class="w-full text-xs border">
+      <thead class="bg-slate-100 text-left"><tr><th class="p-1.5">Horizon</th><th class="p-1.5 text-right">4% real</th><th class="p-1.5 text-right">6% real</th><th class="p-1.5 text-right">8% real</th></tr></thead>
+      <tbody>
+      {% for yr, row in timeline.constraint_map.cells.items() %}
+        <tr class="border-t">
+          <td class="p-1.5 font-medium">{{ yr }}y</td>
+          {% for band in ['4.0','6.0','8.0'] %}
+          <td class="p-1.5 text-right">{{ ('Rs ' ~ "{:,.0f}".format(row[band].required_monthly)) if row[band].required_monthly else '—' }}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+
+    <!-- Allocation search + ladder verdict -->
+    {% set best = timeline.allocation_search.best_income_split %}
+    <div class="grid md:grid-cols-2 gap-3">
+      <div class="bg-slate-50 border rounded p-2 text-xs">
+        <div class="text-[10px] uppercase text-slate-400 mb-1">Split with the highest income in this model (grow first, convert at the goal, 15y)</div>
+        <div class="text-slate-700">Index <b>{{ (best.weights.index*100)|round|int }}%</b> · Dividend {{ (best.weights.dividend*100)|round|int }}% · Ladder {{ (best.weights.ladder*100)|round|int }}%
+          {% if best.weights.global_us %}· Global <b>{{ (best.weights.global_us*100)|round|int }}%</b>{% endif %}
+          {% if best.weights.gold %}· Gold {{ (best.weights.gold*100)|round|int }}%{% endif %}</div>
+        <div class="text-slate-500 mt-1">→ Rs {{ "{:,.0f}".format(best.terminal_monthly_income) }}/mo income after converting the pot @{{ timeline.allocation_search.conversion_yield_pct }}% at goal (today's value). It is growth-heavy because the income is needed only at the goal (H3).</div>
+        {% for t in timeline.allocation_search.premium_traps %}
+        <div class="text-[10px] text-amber-700 mt-1">⚠ {{ t.sleeve }}: {{ t.why }}</div>
+        {% endfor %}
+      </div>
+      <div class="bg-slate-50 border rounded p-2 text-xs">
+        <div class="text-[10px] uppercase text-slate-400 mb-1">Rs 25k "ladder fund" — is it the plan?</div>
+        <div class="{{ 'text-red-700' if not ks.ladder_is_plan else 'text-green-700' }} font-semibold">
+          {{ 'NOT the plan' if not ks.ladder_is_plan else 'plausible' }} — P(→Rs 4L by yr10) = {{ ks.P_4L_by_yr10_honest_pct }}% (bar 10%)</div>
+        <div class="text-slate-500 mt-1">25k→4L needs {{ timeline.ladder_subreport.reverse_required_cagr['25k_to_4L_in_10y_pct'] }}%/yr for 10y (Buffett ~20%, Medallion ~39%). Pre-registered before compute.</div>
+      </div>
+    </div>
+
+    <!-- Milestone dates -->
+    <div class="text-[11px] uppercase text-slate-400 mt-3 mb-1">Projected dates total pot crosses (6% real path)</div>
+    <div class="overflow-x-auto"><table class="w-full text-xs border">
+      <thead class="bg-slate-100 text-left"><tr><th class="p-1.5">Milestone</th><th class="p-1.5">@ configured SIP</th><th class="p-1.5">@ Rs 3k fixed</th><th class="p-1.5">@ Rs 10k fixed</th></tr></thead>
+      <tbody>
+      {% for r in timeline.milestone_dates.by_scenario.configured_sip %}
+        <tr class="border-t">
+          <td class="p-1.5 font-medium">Rs {{ "{:,.0f}".format(r.milestone) }}</td>
+          <td class="p-1.5">{{ r.date or '>'~tg.cap_years~'y' }}</td>
+          <td class="p-1.5 text-slate-500">{{ timeline.milestone_dates.by_scenario.fixed_3000[loop.index0].date or '—' }}</td>
+          <td class="p-1.5 text-slate-500">{{ timeline.milestone_dates.by_scenario.fixed_10000[loop.index0].date or '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="text-[11px] text-slate-400 mt-2">Recalculation, not prediction. Real (net-of-inflation) returns, today's rupees. Canonical years-to-goal = goal_timeline.json · years_to_goal.p50.</div>
+  </div>
+  {% endif %}
+
+  <!-- Key numbers -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+    <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Annual dividend</div><div class="text-lg font-semibold">₹{{ st.annual_dividend|round|int }}</div></div>
+    <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Yield on cost</div><div class="text-lg font-semibold">{{ st.yield_on_cost }}%</div></div>
+    <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Portfolio value</div><div class="text-lg font-semibold">₹{{ st.total_value|round|int }}</div></div>
+    <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Holdings</div><div class="text-lg font-semibold">{{ st.per_stock|length }}</div></div>
+  </div>
+
+  <!-- Years-to-goal scenarios -->
+  {% if data.scenarios %}
+  <h2 class="text-lg font-semibold mb-2">Years to goal (honest scenarios)</h2>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+    {% for key, s in data.scenarios.items() %}
+    <div class="bg-white border rounded-lg p-3">
+      <div class="text-xs text-slate-500">{{ s.config.name }}</div>
+      <div class="text-xl font-bold">{{ s.years_to_goal }} yr</div>
+      <div class="text-xs text-slate-400">SIP ₹{{ s.config.monthly_sip }}/mo</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Dividend GROWTH: the trajectory, not the snapshot -->
+  {% if growth and growth.rows %}
+  <h2 class="text-lg font-semibold mb-2">Dividend growth (trajectory)</h2>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-2">
+    <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Portfolio div CAGR</div><div class="text-lg font-semibold">{{ growth.portfolio_dividend_cagr_pct }}%</div></div>
+    <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Growing</div><div class="text-lg font-semibold text-green-700">{{ growth.mix.growing }}</div></div>
+    <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Shrinking</div><div class="text-lg font-semibold text-red-600">{{ growth.mix.shrinking }}</div></div>
+    <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Unknown</div><div class="text-lg font-semibold text-slate-400">{{ growth.mix.unknown }}</div></div>
+  </div>
+  {% if growth.shrinkers %}<div class="text-xs text-red-700 mb-2">⚠ Dividend shrinkers (trap watch): {{ growth.shrinkers|join(', ') }}</div>{% endif %}
+  <details class="mb-4">
+    <summary class="text-sm font-semibold cursor-pointer text-slate-700">Per-stock dividend CAGR + yield-on-cost (complete years)</summary>
+    <div class="overflow-x-auto mt-2"><table class="w-full text-sm border">
+      <thead class="bg-slate-100 text-left"><tr><th class="p-2">Stock</th><th class="p-2 text-right">Div CAGR</th><th class="p-2">Class</th><th class="p-2 text-right">YoC now</th><th class="p-2">Span</th></tr></thead>
+      <tbody>
+      {% for r in growth.rows %}
+      <tr class="border-t">
+        <td class="p-2 font-medium">{{ r.symbol }}</td>
+        <td class="p-2 text-right">{{ r.dividend_cagr_pct if r.dividend_cagr_pct is not none else '—' }}{{ '%' if r.dividend_cagr_pct is not none else '' }}</td>
+        <td class="p-2 text-xs {{ 'text-green-700' if r['class']=='GROWING' else ('text-red-600' if r['class']=='SHRINKING' else 'text-slate-400') }}">{{ r['class'] }}</td>
+        <td class="p-2 text-right">{{ r.current_yoc_pct }}%</td>
+        <td class="p-2 text-xs text-slate-400">{{ r.cagr_span or '—' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="text-[11px] text-slate-400 mt-1">Backward-looking (dividends actually paid, complete years). A rising dividend CAGR with falling earnings can still be a trap — cross-check the cut-radar on /risk.</p>
+  </details>
+  {% endif %}
+
+  <!-- Per-stock dividend contribution -->
+  <h2 class="text-lg font-semibold mb-2">Dividend by stock</h2>
+  <div class="overflow-x-auto">
+  <table class="w-full text-sm border">
+    <thead class="bg-slate-100 text-left">
+      <tr><th class="p-2">Stock</th><th class="p-2 text-right">Shares</th><th class="p-2 text-right">Div/sh</th><th class="p-2 text-right">Annual ₹</th><th class="p-2 text-right">YoC</th><th class="p-2">Source</th></tr>
+    </thead>
+    <tbody>
+      {% for s in st.per_stock|sort(attribute='annual_dividend', reverse=True) %}
+      <tr class="border-t">
+        <td class="p-2 font-medium">{{ s.symbol }}</td>
+        <td class="p-2 text-right">{{ s.shares }}</td>
+        <td class="p-2 text-right">{{ s.div_per_share }}</td>
+        <td class="p-2 text-right">{{ s.annual_dividend|round|int }}</td>
+        <td class="p-2 text-right">{{ s.yield_on_cost }}%</td>
+        <td class="p-2 text-xs {{ 'text-green-700' if 'yfinance' in s.div_source else ('text-amber-700' if 'estimate' in s.div_source else 'text-slate-400') }}">
+          {{ 'live' if 'yfinance' in s.div_source else ('est' if 'estimate' in s.div_source else 'none') }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="text-xs text-slate-400 mt-3">Paper-only research view (see docs/PRINCIPLES_GLOSSARY.md). Real money = SIP + dividend stocks. The honest number is humbler than any prediction — that's the point.</p>
+{% endif %}
+{% endblock %}

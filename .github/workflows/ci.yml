@@ -1,0 +1,350 @@
+name: CI
+
+# Fast safety net (~2 min) on every push/PR: secret guard, app test suite,
+# and an import-smoke of the production modules autonomous_daily.yml drives.
+# Paper-only system (Rule #57) — CI never touches money, only code health.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONIOENCODING: utf-8
+      SCHEDULER_ENABLED: 'false'   # single-runner rule — CI must never start engines
+      AUTH_ENABLED: 'false'        # headless CI can't log in (Rule #43 flag)
+    steps:
+      - uses: actions/checkout@v4
+
+      # Secret guard FIRST (no deps needed): nothing that looks like a Telegram bot token
+      # may be in the tree.
+      - name: Secret guard (no bot tokens in the tree)
+        run: |
+          if git grep -lIE '[0-9]{8,10}:[A-Za-z0-9_-]{35}' -- .; then
+            echo "ERROR: a Telegram bot token shape was found in the files above (Rule #10 + #43)"
+            exit 1
+          fi
+          echo "Secret guard clean"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-web.txt
+
+      # Web stack first, then the engine packages autonomous_daily.yml installs, then
+      # the test tools.
+      - name: Install deps
+        run: |
+          pip install -r requirements-web.txt
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Tests (app/tests)
+        run: python -m pytest app/tests -q
+
+      # Engine suites: FII/DII direction logic, Wilson/survivorship honesty,
+      # learning-loop buckets, canonical goal KPI, the EVENT RADAR + PROBABILITY
+      # BANDS suites (timezone-blocker, tautology-guard, 18-string guard attack set,
+      # OOS verdict gate, live-formula-OOS), the holdings store (CRUD + migration +
+      # aggregation) and the LTCG/tax-timing helper (12-month boundary, FY, ₹1.25L
+      # exemption); all network-free/deterministic.
+      #
+      # EVERY engines/testing/test_*.py suite is listed here by explicit path (paths,
+      # not a glob, so the run stays deterministic and a rename fails loudly).
+      # test_ci_suite_coverage.py enforces that: adding a suite without wiring it in
+      # turns CI red, and it also carries the only sanctioned exclusion list.
+      #
+      # The list includes the four data-integrity guards: test_artifact_integrity (write
+      # gate), test_market_data (read boundary), test_holdings_single_source and
+      # test_script_bootstrap. The suites pass with the network blocked (dead
+      # HTTP(S)/ALL proxy), so the exclusion list is empty.
+      - name: Engine tests (pure-logic suites)
+        run: |
+          python -m pytest \
+            engines/testing/test_deep_value_alert.py \
+            engines/testing/test_fii_dii_logic.py \
+            engines/testing/test_statistical_honesty.py \
+            engines/testing/test_learning_loop.py \
+            engines/testing/test_goal_kpi_consistency.py \
+            engines/testing/test_event_radar.py \
+            engines/testing/test_probability_bands.py \
+            engines/testing/test_band_calibration.py \
+            engines/testing/test_holdings_store.py \
+            engines/testing/test_portfolio_page.py \
+            engines/testing/test_tax_helper.py \
+            engines/testing/test_watchlist_store.py \
+            engines/testing/test_seasonality.py \
+            engines/testing/test_valuation.py \
+            engines/testing/test_theory_scorecard.py \
+            engines/testing/test_theory_report.py \
+            engines/testing/test_holdings_calendar.py \
+            engines/testing/test_deep_verify.py \
+            engines/testing/test_tranche_store.py \
+            engines/testing/test_strategy_lab.py \
+            engines/testing/test_holding_action_engine.py \
+            engines/testing/test_income_lever_engine.py \
+            engines/testing/test_nse_universe.py \
+            engines/testing/test_system_advisor.py \
+            engines/testing/test_system_health.py \
+            engines/testing/test_sync_paytm.py \
+            engines/testing/test_assets_networth.py \
+            engines/testing/test_mf_leak.py \
+            engines/testing/test_mf_rot_monitor.py \
+            engines/testing/test_lookthrough_overlap.py \
+            engines/testing/test_answer_pack.py \
+            engines/testing/test_income_store.py \
+            engines/testing/test_dividend_ledger.py \
+            engines/testing/test_drawdown_lens.py \
+            engines/testing/test_earnings_quality.py \
+            engines/testing/test_capital_store.py \
+            engines/testing/test_money_cockpit.py \
+            engines/testing/test_capital_allocation.py \
+            engines/testing/test_opportunity_fund.py \
+            engines/testing/test_cfo_core.py \
+            engines/testing/test_cfo_adapter.py \
+            engines/testing/test_canonical_registry.py \
+            engines/testing/test_engine_registry_sync.py \
+            engines/testing/test_decision_journal.py \
+            engines/testing/test_dividend_source.py \
+            engines/testing/test_holdings_dividend_verifier.py \
+            engines/testing/test_dip_hold_oos.py \
+            engines/testing/test_portfolio_risk_engine.py \
+            engines/testing/test_edge_finder.py \
+            engines/testing/test_walkforward_validator.py \
+            engines/testing/test_edge_health_monitor.py \
+            engines/testing/test_core_engines_have_tests.py \
+            engines/testing/test_cfo_questions.py \
+            engines/testing/test_cfo_report.py \
+            engines/testing/test_income_risk.py \
+            engines/testing/test_allocation_drift.py \
+            engines/testing/test_sip_allocator.py \
+            engines/testing/test_exit_framework.py \
+            engines/testing/test_position_engine.py \
+            engines/testing/test_dividend_growth.py \
+            engines/testing/test_goal_velocity.py \
+            engines/testing/test_portfolio_impact.py \
+            engines/testing/test_sector_intelligence.py \
+            engines/testing/test_market_intelligence.py \
+            engines/testing/test_market_intel_no_prediction.py \
+            engines/testing/test_passive_benchmark.py \
+            engines/testing/test_dividend_safety.py \
+            engines/testing/test_dividend_salary_calendar.py \
+            engines/testing/test_dividend_roadmap.py \
+            engines/testing/test_dividend_roadmap_tracker.py \
+            engines/testing/test_atomic_write_json.py \
+            engines/testing/test_registry_and_status.py \
+            engines/testing/test_kpi_engines.py \
+            engines/testing/test_migrations.py \
+            engines/testing/test_observability_scripts.py \
+            engines/testing/test_backup_local.py \
+            engines/testing/test_fire_projection.py \
+            engines/testing/test_goal_timeline.py \
+            engines/testing/test_edge_harness.py \
+            engines/testing/test_allocation_policy.py \
+            engines/testing/test_position_sizing_policy.py \
+            engines/testing/test_exit_framework_validation.py \
+            engines/testing/test_vol_targeting.py \
+            engines/testing/test_risk_budget.py \
+            engines/testing/test_regime_guard.py \
+            engines/testing/test_profit_booking_policy.py \
+            engines/testing/test_cash_management_policy.py \
+            engines/testing/test_tax_checklist.py \
+            engines/testing/test_valuation_tilt.py \
+            engines/testing/test_insider_cluster.py \
+            engines/testing/test_pead.py \
+            engines/testing/test_delivery_micro.py \
+            engines/testing/test_fii_flow.py \
+            engines/testing/test_sector_rotation.py \
+            engines/testing/test_evidence_ledger.py \
+            engines/testing/test_ci_suite_coverage.py \
+            engines/testing/test_alpha_forge_registry.py \
+            engines/testing/test_amfi_nav.py \
+            engines/testing/test_artifact_integrity.py \
+            engines/testing/test_black_swan_predictor.py \
+            engines/testing/test_canonical_consistency.py \
+            engines/testing/test_dip_hold_scanner.py \
+            engines/testing/test_forward_test_verdict.py \
+            engines/testing/test_holdings_single_source.py \
+            engines/testing/test_networth_single_source.py \
+            engines/testing/test_market_context.py \
+            engines/testing/test_market_data.py \
+            engines/testing/test_market_regime_detector.py \
+            engines/testing/test_move_attribution.py \
+            engines/testing/test_next_day_paper_tracker.py \
+            engines/testing/test_oneday_pop_probe.py \
+            engines/testing/test_options_positioning.py \
+            engines/testing/test_script_bootstrap.py \
+            engines/testing/test_smartmoney_queue.py \
+            engines/testing/test_valuation_tilt_v2.py \
+            engines/testing/test_http_fetch.py \
+            engines/testing/test_live_quote.py \
+            engines/testing/test_multi_source_engine_archived.py \
+            engines/testing/test_no_raw_market_fetch.py \
+            engines/testing/test_artifact_meta.py \
+            engines/testing/test_data_coverage_monitor.py \
+            engines/testing/test_live_prices.py \
+            engines/testing/test_autonomous_brief_staleness.py \
+            engines/testing/test_market_data_batch.py \
+            engines/testing/test_backfill_fetch_ohlc.py \
+            engines/testing/test_m5_outcome_fetch_boundary.py \
+            engines/testing/test_realtime_alert_engine.py \
+            engines/testing/test_autonomous_brief_kpi.py \
+            engines/testing/test_autonomous_brief_overlap.py \
+            engines/testing/test_autonomous_brief_falsified_edge.py \
+            engines/testing/test_summary_matches_its_rows.py \
+            engines/testing/test_no_stale_edge_claims.py \
+            engines/testing/test_phased_conviction_engine.py \
+            engines/testing/test_contribution_ledger.py \
+            engines/testing/test_dividend_reconcile.py \
+            engines/testing/test_sip_watchdog_reaches_advisor.py \
+            engines/testing/test_cas_import.py \
+            engines/testing/test_cas_parser.py \
+            engines/testing/test_goal_timeline_owner_goal.py \
+            engines/testing/test_income_store_goal_fields.py \
+            engines/testing/test_rebuild_after_edit.py \
+            engines/testing/test_holdings_edit_applier.py \
+            -q
+
+      - name: Import smoke (production modules cron + app actually drive)
+        run: |
+          python - <<'PY'
+          import importlib
+          mods = [
+              "app.main",
+              "engines.prediction.phased_conviction_engine",
+              "engines.prediction.deep_value_alert",
+              "engines.prediction.deep_verify",
+              "engines.analysis.holding_action_engine",
+              "engines.strategy.income_lever_engine",
+              "engines.data.nse_universe",
+              "engines.analysis.system_advisor",
+              "engines.analysis.system_health",
+              "engines.data.fii_dii_module",
+              "engines.analysis.realtime_alert_engine",
+              "engines.validation.backfill_outcome_verifier",
+              "engines.learning.hold_outcome_learner",
+              "shared.market_calendar",
+              "engines.data.event_radar",
+              "engines.analysis.probability_bands",
+              "engines.analysis.big_move_flag",
+              "engines.validation.band_calibration_tracker",
+              "engines.validation.band_walkforward",
+              "shared.honesty_guard",
+              "shared.holdings_store",
+              "shared.live_prices",
+              "shared.tax_helper",
+              "shared.watchlist_store",
+              "shared.tranche_store",
+              "shared.strategy_lab",
+              "shared.seasonality",
+              "shared.valuation",
+              "shared.theory_scorecard",
+              "shared.theory_report",
+              "engines.scanning.holdings_calendar",
+              # --- cron-invoked engines (autonomous_daily.yml):
+              # every step runs `python ... || true`, so a broken import was silently
+              # swallowed at runtime AND missed by CI. Smoking them turns that into red CI.
+              "app.news_exit",
+              "engines.data.market_regime_detector",
+              "engines.analysis.move_attribution",
+              "engines.analysis.daily_movers_attribution",
+              "engines.analysis.portfolio_risk_engine",
+              "engines.execution.profit_to_dividend_pipeline",
+              "engines.prediction.dip_hold_scanner",
+              "engines.prediction.profit_assured_engine",
+              "engines.prediction.next_day_target_generator",
+              "engines.scanning.black_swan_predictor",
+              "engines.scanning.dividend_roadmap_tracker",
+              "engines.validation.dip_hold_oos",
+              "engines.validation.oneday_pop_probe",
+              "engines.validation.edge_finder",
+              "engines.validation.edge_health_monitor",
+              "engines.validation.forward_test_verdict",
+              "engines.validation.hold_tracker",
+              "engines.validation.next_day_paper_tracker",
+              "engines.validation.walkforward_validator",
+              "engines.data.sync_paytm",
+              "shared.assets_store",
+              "shared.networth",
+              "engines.data.amfi_nav",
+              "engines.strategy.mf_leak",
+              "shared.income_store",
+              "shared.dividend_ledger",
+              "engines.analysis.drawdown_lens",
+              "engines.analysis.earnings_quality",
+              # --- CFO framework + Money Cockpit (target architecture, 24-Jun-2026):
+              "shared.capital_store",
+              "engines.cockpit.money_cockpit",
+              "engines.allocation.capital_allocation",
+              "engines.allocation.opportunity_fund",
+              "engines.advisor.cfo_core",
+              "engines.advisor.cfo_adapter",
+              # --- V2.0 CFO: 10-question sheet + weekly/monthly report + decision engines:
+              "engines.advisor.cfo_questions",
+              "engines.advisor.cfo_report",
+              "engines.analysis.income_risk",
+              "engines.allocation.allocation_drift",
+              "engines.allocation.sip_allocator",
+              # --- Position Engine + Exit Framework (unified per-holding verdict):
+              "engines.position.exit_framework",
+              "engines.position.position_engine",
+              # --- Dividend Growth + Goal Velocity (dividend-analytics layer):
+              "engines.scanning.dividend_growth",
+              "engines.scanning.goal_velocity",
+              # --- Market Intelligence (awareness layer — public events -> my exposure):
+              "engines.intelligence.portfolio_impact",
+              "engines.intelligence.sector_intelligence",
+              "engines.intelligence.market_intelligence",
+              # --- Passive benchmark (active-vs-index decision measurement):
+              "engines.analysis.passive_benchmark",
+              # --- Dividend Safety + Salary calendar (capital-preservation; were CI-unwired):
+              "engines.analysis.dividend_safety",
+              "engines.scanning.dividend_salary_calendar",
+              # --- FIRE projection (the honest goal calculator: Monte-Carlo + required-SIP):
+              "engines.analysis.fire_projection",
+              # --- Goal Timeline Engine (P0.1: canonical years-to-goal recalc + constraint map):
+              "engines.analysis.goal_timeline",
+              # --- A1 capital-allocation policy (turns FIX-1 result into the locked policy):
+              "engines.allocation.allocation_policy",
+              # --- A2 position-sizing policy (Kelly->caps + ruin guards on the measured edge):
+              "engines.allocation.position_sizing_policy",
+              # --- A4 profit-booking policy (quick-book ban + ladder-only booking; formalization):
+              "engines.allocation.profit_booking_policy",
+              # --- A5 cash-management policy (freed capital, ladder idle, segregated buckets, drag):
+              "engines.allocation.cash_management_policy",
+              # --- A6 tax implementation checklist (H8 formalization + wired brief reminders):
+              "engines.allocation.tax_checklist",
+              # --- P0.2 edge-test harness + research DB (import-safe; yfinance only inside functions):
+              "shared.research_db",
+              "engines.research.research_ingest",
+              "engines.research.edge_harness",
+              "engines.research.harness_acceptance",
+              "engines.research.exit_framework_validation",
+              "engines.research.vol_targeting_test",
+              "engines.research.risk_budget_policy",
+              "engines.research.regime_guard_test",
+              "engines.research.valuation_tilt_test",
+              "engines.research.insider_cluster_test",
+              "engines.research.pead_test",
+              "engines.research.bhavcopy_ingest",
+              "engines.research.delivery_micro_test",
+              "engines.research.delivery_ingest",
+              "engines.research.fii_flow_test",
+              "engines.research.sector_rotation_test",
+          ]
+          for m in mods:
+              importlib.import_module(m)
+              print("OK", m)
+          print(f"All {len(mods)} production modules import cleanly")
+          PY

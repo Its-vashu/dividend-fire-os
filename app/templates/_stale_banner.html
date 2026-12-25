@@ -1,0 +1,10 @@
+{# Reusable staleness warning — show when an artifact's embedded date is older than
+   its page's max_age (set by routes._mark_stale). High-stakes pages must warn instead
+   of presenting old analysis as today's (Rule #1/#66 spirit). #}
+{% if data and data.is_stale %}
+<div class="bg-red-50 border border-red-200 rounded p-2.5 mb-4 text-xs text-red-700">
+  ⚠️ <b>This data is out of date</b> — {{ data.stale_generated }}{% if data.stale_age_days is not none %} ({{ data.stale_age_days }} days ago){% endif %}.
+  The numbers below show the state on that day, not today's.
+  <a href="/selfcheck" class="underline">Check which data is old</a>
+</div>
+{% endif %}

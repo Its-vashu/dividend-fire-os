@@ -1,0 +1,105 @@
+{
+  "_meta": {
+    "artifact_type": "canonical",
+    "generated_by": "engines/validation/forward_test_verdict.py",
+    "schema_version": "1.0",
+    "last_verified": "2026-09-10T14:31:50Z"
+  },
+  "generated": "2026-09-10T14:31:50",
+  "test_start": "2026-05-25",
+  "review_due": "2026-06-24",
+  "days_in_test": 108,
+  "days_to_review": -78,
+  "gate_definition": {
+    "rule": "Rule #56/#57: real money ONLY after >=30 RESOLVED live signals AND >=60% win rate on the strategy in question. OPEN positions are pending \u2014 never counted, never wins.",
+    "min_resolved": 30,
+    "min_win_rate_pct": 60.0
+  },
+  "strategies": {
+    "dip_hold": {
+      "resolved": 182,
+      "pending_open": 153,
+      "wins": 182,
+      "losses": 0,
+      "win_rate_raw_pct": 100.0,
+      "win_rate_wilson_lb95_pct": 97.9,
+      "avg_gross_pnl_pct": 3.0,
+      "avg_net_pnl_pct": 2.34,
+      "cost_assumption_pct": 0.66,
+      "gate": {
+        "min_resolved": 30,
+        "min_win_rate_pct": 60.0,
+        "resolved_ok": true,
+        "win_rate_ok": true,
+        "gate_met": false
+      },
+      "what_is_missing": [
+        "FALSIFIED \u2014 OOS-falsified: a matched RANDOM entry beats this edge \u2014 dip net 0.865%/trade vs random 1.905%/trade (z -4.92, p 0.0, n 1382). Only a NEW passing OOS artifact can lift this.",
+        "resolution-biased sample: 182 resolved, 0 losses. This ledger closes a position only on a win, so the 100.0% win rate is forced by construction and cannot be used for the gate. 153 still open."
+      ]
+    },
+    "short_tf": {
+      "resolved": 108,
+      "pending_open": 0,
+      "wins": 23,
+      "losses": 85,
+      "win_rate_raw_pct": 21.3,
+      "win_rate_wilson_lb95_pct": 14.6,
+      "avg_gross_pnl_pct": -0.52,
+      "avg_net_pnl_pct": -1.18,
+      "cost_assumption_pct": 0.66,
+      "gate": {
+        "min_resolved": 30,
+        "min_win_rate_pct": 60.0,
+        "resolved_ok": true,
+        "win_rate_ok": false,
+        "gate_met": false
+      },
+      "what_is_missing": [
+        "win rate 21.3% is below the 60% gate"
+      ],
+      "ambiguous_excluded": 8
+    }
+  },
+  "sources": {
+    "hold_ledger": {
+      "path": "outputs/trades/hold_ledger.jsonl",
+      "available": true,
+      "resolved": 182,
+      "pending_open": 153
+    },
+    "mass_paper_trades": {
+      "path": "outputs/trades/mass_paper_trades.json",
+      "available": true,
+      "resolved_used": 108,
+      "ambiguous_excluded": 8,
+      "pending": 0
+    },
+    "live_predictions": {
+      "path": "live_predictions.json",
+      "available": false,
+      "signals_used": 0,
+      "pending_signals": 0,
+      "note": "one sample per signal (primary TF) \u2014 per-TF outcomes are correlated"
+    }
+  },
+  "oos_backtest_baseline_context_only": {
+    "win_rate_full_pct": 93.3,
+    "win_rate_recent_half_pct": 88.7,
+    "net_pct_per_trade_recent": 0.496,
+    "oos_trades": 506,
+    "artifact": "outputs/reports/dip_hold_oos.json",
+    "note": "OOS BACKTEST baseline for context \u2014 the live gate counts ONLY resolved live signals (Rule #65)"
+  },
+  "verdict": {
+    "gate_met": false,
+    "deployment_strategy": "none \u2014 dip_hold is FALSIFIED (see what_is_missing[0]); not deployable, not \"the validated edge\", regardless of live win rate",
+    "what_is_missing": [
+      "dip_hold: FALSIFIED \u2014 OOS-falsified: a matched RANDOM entry beats this edge \u2014 dip net 0.865%/trade vs random 1.905%/trade (z -4.92, p 0.0, n 1382). Only a NEW passing OOS artifact can lift this.",
+      "dip_hold: resolution-biased sample: 182 resolved, 0 losses. This ledger closes a position only on a win, so the 100.0% win rate is forced by construction and cannot be used for the gate. 153 still open.",
+      "short_tf: win rate 21.3% is below the 60% gate"
+    ],
+    "recommendation": "Gate NOT met \u2014 real money abhi NAHI, aur ab ye intezaar ka maamla NAHI hai. Dip-hold OOS-FALSIFIED hai: random entry usse behtar karti hai (dip_steelman p=0.0; dip_clusterrobust me 47 me se 45 stocks pe random jeeta). Live ledger ka 100.0% win rate isliye dikhta hai kyunki hold sirf +3% par band hota hai, haar par kabhi nahi \u2014 182 resolved me 0 loss. 153 abhi OPEN hain. Aur samples se ye gate kabhi nahi khulega; sirf ek NAYA paas hone wala OOS artifact hi ise khol sakta hai (Rule #65). Short-TF (108 resolved @ 21.3%) bhi confirm karta hai ki quick trades me koi edge nahi."
+  },
+  "note": "Auto-computed go/no-go for the 30-day forward test review. Backtest numbers are context only; the gate counts resolved LIVE outcomes exclusively. Strategies never pooled."
+}

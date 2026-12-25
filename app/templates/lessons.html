@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Price Fall and Profit — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">🎓 Price fall and profit <span class="text-sm font-normal text-slate-500">— did only the price fall, or the profit too?</span></h1>
+<p class="text-sm text-slate-500 mb-4">A lower price does not make a share cheap. This page puts two numbers side by side: how far the price is below its 5-year high, and whether the yearly profit rose or fell. It makes no predictions.</p>
+
+<!-- Worked example with made-up numbers -->
+<div class="bg-slate-50 border border-slate-200 rounded-lg p-4 mb-5 text-sm">
+  <div class="font-bold text-slate-900 mb-1">📉 Example (made-up numbers)</div>
+  <ul class="text-slate-700 space-y-1 text-[13px]">
+    <li>• A share falls from <b>₹1,000</b> to <b>₹400</b>, which is <b>−60%</b>. It looks cheap.</li>
+    <li>• In the same years the yearly profit falls from <b>₹500 cr</b> to <b>₹300 cr</b>, which is <b>−40%</b>.</li>
+    <li>• So most of the price fall follows the profit. Price divided by profit went down by a third, not by 60%.</li>
+  </ul>
+</div>
+
+{% if not data or not data.rows %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">The holdings lens is still being generated (runs post-close). Each holding's row will appear here shortly.</div>
+{% else %}
+<h2 class="font-semibold text-sm mb-1">Your holdings
+  {% if data.traps %}<span class="text-red-700">(profit fell too: {{ data.traps|join(', ') }})</span>{% endif %}
+</h2>
+<div class="overflow-x-auto border rounded-lg mb-2">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+      <th class="text-left px-3 py-2">Stock</th><th class="text-right px-3 py-2">vs 5Y peak</th>
+      <th class="text-right px-3 py-2">at peak / now</th>
+      <th class="text-left px-3 py-2">Earnings</th><th class="text-left px-3 py-2">Label</th>
+      <th class="text-left px-3 py-2">Meaning</th></tr></thead>
+    <tbody>
+      {% for r in data.rows %}
+      {% set lc = {'VALUE_TRAP':'red','DEEP_DROP_UNKNOWN_EARNINGS':'red','QUALITY_DIP':'green','MILD_DIP':'slate','NEAR_PEAK':'amber','UNKNOWN':'slate'}.get(r.label,'slate') %}
+      <tr class="border-t {{ 'bg-red-50/40' if r.round_tripped }}">
+        <td class="px-3 py-1.5 font-medium">{{ r.symbol }}</td>
+        <td class="px-3 py-1.5 text-right">{{ r.drawdown_pct if r.drawdown_pct is not none else '—' }}%</td>
+        <td class="px-3 py-1.5 text-right text-[11px]">
+          {% if r.gain_at_peak_pct is defined %}<span class="text-slate-400">+{{ r.gain_at_peak_pct }}%</span> → <b class="{{ 'text-red-700' if r.round_tripped else 'text-slate-700' }}">{{ '+' if r.gain_now_pct>=0 }}{{ r.gain_now_pct }}%</b>{% if r.round_tripped %} 🔁{% endif %}{% else %}—{% endif %}
+        </td>
+        <td class="px-3 py-1.5 text-xs">{{ r.earnings_trend or '—' }}</td>
+        <td class="px-3 py-1.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-{{ lc }}-100 text-{{ lc }}-800">{{ {'VALUE_TRAP':'Price and profit fell','DEEP_DROP_UNKNOWN_EARNINGS':'Price fell, profit unknown','QUALITY_DIP':'Only the price fell','MILD_DIP':'Somewhat lower','NEAR_PEAK':'Near its high','UNKNOWN':'No data'}.get(r.label, r.label) }}</span></td>
+        <td class="px-3 py-1.5 text-[11px] text-slate-500">{{ r.verdict }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="text-[11px] text-slate-400">{{ data.generated }} IST · "Price fell" means more than 25% below the 5-year high. /verify shows more about one stock.</p>
+{% endif %}
+
+<!-- ── Earnings-quality / rot detector ─────────────────────────────────────── -->
+<h1 class="text-2xl font-bold mb-1 mt-8">🩺 Earnings Quality <span class="text-sm font-normal text-slate-500">— "is the profit real cash or hot air?"</span></h1>
+<p class="text-sm text-slate-500 mb-4">A profit number can lie — cash can't. A deeper look: look past the P&amp;L to the <b>cash flow + balance sheet</b> — cash conversion (OCF/PAT), accruals, free cash flow, interest coverage, debt trend. Each stock also lists its <b>concerns</b>. Diagnostic only, no predictions. Industrial ratios don't apply to banks/NBFCs — for those, only the earnings trend is used.</p>
+
+{% if not quality or not quality.rows %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">Quality scan is still being generated (runs post-close).</div>
+{% else %}
+<h2 class="font-semibold text-sm mb-1">Your holdings — accounting quality
+  {% if quality.red_flags %}<span class="text-red-700">({{ quality.red_flags|length }} red flag: {{ quality.red_flags|join(', ') }})</span>{% endif %}
+</h2>
+<div class="overflow-x-auto border rounded-lg mb-2">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+      <th class="text-left px-3 py-2">Stock</th><th class="text-left px-3 py-2">Quality</th>
+      <th class="text-right px-3 py-2">conf</th>
+      <th class="text-left px-3 py-2">Concerns</th>
+      <th class="text-left px-3 py-2">Positives</th></tr></thead>
+    <tbody>
+      {% for r in quality.rows %}
+      {% set qc = {'RED_FLAG':'red','WATCH':'amber','CLEAN':'green','UNKNOWN':'slate'}.get(r.label,'slate') %}
+      <tr class="border-t {{ 'bg-red-50/40' if r.label=='RED_FLAG' }}">
+        <td class="px-3 py-1.5 font-medium">{{ r.symbol }}{% if r.sector %} <span class="text-[9px] text-slate-400">FIN</span>{% endif %}</td>
+        <td class="px-3 py-1.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-{{ qc }}-100 text-{{ qc }}-800">{{ r.label }}</span></td>
+        <td class="px-3 py-1.5 text-right text-[11px] text-slate-500">{{ r.confidence_pct }}%</td>
+        <td class="px-3 py-1.5 text-[11px] text-red-700/90">{{ r.concerns|join('; ') if r.concerns else (r.note or '—') }}</td>
+        <td class="px-3 py-1.5 text-[11px] text-green-700/80">{{ r.greens|join('; ') if r.greens else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="text-[11px] text-slate-400">{{ quality.generated }} IST · RED_FLAG = 2+ concerns (weak accounting) · WATCH = 1 concern · CLEAN = solid · conf% = how much statement data was available (yfinance is flaky). FIN = financial company (cash ratios N/A).</p>
+{% endif %}
+{% endblock %}

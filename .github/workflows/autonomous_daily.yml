@@ -1,0 +1,601 @@
+name: Autonomous Daily (validated engines)
+
+# Runs the engines on GitHub. There is NO schedule here: start it by hand from the Actions tab
+# (workflow_dispatch). To run it daily in your own PRIVATE copy, add an `on: schedule:` block
+# with these crons, because the step conditions below look for them:
+#   '0 6 * * 1-5'   '15 6 * * 1-5'   '15 10 * * 1-5'   '30 4 * * 6'
+# The weekly benchmark step looks for its own cron '15 10 * * 5'.
+# The Saturday steps ('30 4 * * 6') run only from that schedule, not from a manual start.
+# Runs the daily engines. The dip-hold numbers are a base rate, not a proven edge.
+# Paper-only.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # REQUIRED so the auto-commit step can git push results back
+
+# Serialize runs so a delayed cron (GitHub can queue a scheduled run for hours) can't
+# overlap the next run and race the auto-commit (which would silently drop a day's results).
+concurrency:
+  group: autonomous-daily
+  cancel-in-progress: false
+
+jobs:
+  autonomous:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        # Versions are pinned (==) in requirements.txt. Bump pins there.
+        run: pip install -r requirements.txt
+
+      # Backlog Item #1: start each run with a clean structured execution log. run_engine.py
+      # appends one record per wrapped engine (id/timestamps/duration/status/exception);
+      # system_health.py then turns it into the FRESH/WARNING/STALE/FAILED/UNKNOWN source of truth.
+      - name: Reset run-status execution log (fresh per run)
+        run: rm -f "${{ github.workspace }}/outputs/run_status.json"
+
+      # ---- FETCH-OUTAGE ALARM (B1) — MUST STAY THE FIRST FETCHING STEP IN THIS JOB ----
+      # A total yfinance outage otherwise looks like a small CLEAN run: fetch_history returns
+      # None per symbol, every engine skips, empty artifacts are written and health stays green.
+      # This probes a FIXED canary basket (holdings + pinned large caps + ^NSEI/^NSEBANK) and
+      # publishes the coverage ratio, so an OUTAGE verdict up front explains every downstream
+      # empty artifact in the SAME run. It runs cold and first ON PURPOSE — after another
+      # engine has fetched, a bar cache could let the canary pass on cached data and hide a
+      # live outage. Ordering is enforced by
+      # engines/testing/test_engine_registry_sync.py::test_data_coverage_runs_before_other_fetching_engines
+      # — do not move this step down. CORE: exits non-zero on OUTAGE/UNKNOWN, which run_engine
+      # records as FAILED and the run-health gate at the end of the job turns into a red run.
+      - name: Data coverage (universe-wide fetch-outage alarm — MUST RUN FIRST)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py data_coverage -- python engines/validation/data_coverage_monitor.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 8
+
+      # ---- DAILY FIRST: refresh market regime (BEAR/BULL gates + multipliers that
+      # downstream engines consume; must not be allowed to go stale) ----
+      - name: Daily - Market regime refresh
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py market_regime -- python engines/data/market_regime_detector.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 4
+
+      # ---- PRE-CLOSE (cron 06:00 UTC; lands ~2:00-4:00 PM IST after queue delay):
+      # tomorrow's high-conviction candidates ----
+      - name: PreClose - Mover scan (high-conviction up-setups)
+        if: github.event.schedule == '0 6 * * 1-5'
+        run: python scripts/run_engine.py move_attribution -- python -c "from engines.analysis.move_attribution import scan_setups; print(scan_setups()['universe'],'scanned')"
+        env: { PYTHONIOENCODING: utf-8 }
+
+      # ---- PRE-CLOSE (cron 06:15 UTC; lands ~2:15-3:30 PM IST after queue delay,
+      # MARKET OPEN): buyable picks at LIVE price ----
+      # entry = live intraday price -> user can buy SAME DAY before 3:30 close (no
+      # next-day gap problem). Dip-hold + conviction funnel + Telegram brief.
+      - name: PreClose - Buyable picks (dip-hold + conviction, live price)
+        if: github.event.schedule == '15 6 * * 1-5'
+        run: |
+          python scripts/run_engine.py dip_hold_scanner -- python engines/prediction/dip_hold_scanner.py
+          python scripts/run_engine.py phased_conviction_engine -- python engines/prediction/phased_conviction_engine.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 14
+
+      # ---- POST-CLOSE (3:45 PM IST): official-close-anchored picks + capture ----
+      # Also runs on manual dispatch so the daily flow can be test-run on demand.
+      - name: PostClose - Dip-hold candidates (paper only)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py dip_hold_scanner -- python engines/prediction/dip_hold_scanner.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 8
+
+      - name: PostClose - Profit-assured buy-and-hold picks (close-anchored)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python engines/prediction/profit_assured_engine.py || true
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 8
+
+      - name: PostClose - Phased conviction funnel (12-phase, LARGE/MID/SMALL)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py phased_conviction_engine -- python engines/prediction/phased_conviction_engine.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 12
+
+      # Deep-value best-buy alert for a separate dip-buying fund: quality names <=-20% off
+      # their 52W high + at/below the 200DMA (not at peak). The dip-hold +3% figure it cites
+      # is a base rate, not a proven edge (Rule #65). Runs after phased_conviction so the OOS
+      # artifact it reads is fresh.
+      # Runs pre-close (live intraday price) and post-close, so the pre-close
+      # phone ping uses a FRESH file, not yesterday's committed one (paired with the brief's
+      # stale-guard so a missed run is never relayed as fresh).
+      - name: Deep-value best-buy alert (52W-low + 200DMA) — pre-close live + post-close
+        if: github.event.schedule == '15 10 * * 1-5' || github.event.schedule == '15 6 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py deep_value_alert -- python engines/prediction/deep_value_alert.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 12
+
+      # Multi-source deep-verify of the TOP deep-value pick (price 2-source NSE cross-check
+      # + news + Screener fundamentals) so the daily phone brief carries a VERIFIED verdict,
+      # not just the single-source SCREEN. ONE symbol, post-close, || true (RSS-flaky-safe).
+      - name: PostClose - Deep-verify top pick (multi-source verdict for the brief)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py deep_verify -- python engines/prediction/deep_verify.py --top
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 8
+
+      # Track BUY holds over their REAL window (+3% / 180 sessions), not 1 day —
+      # check existing holds, then ingest today's new BUYs.
+      - name: PostClose - Hold tracker (days-held + progress%, right yardstick)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: |
+          python scripts/run_engine.py hold_tracker -- python engines/validation/hold_tracker.py check
+          python scripts/run_engine.py hold_tracker -- python engines/validation/hold_tracker.py ingest
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 8
+
+      # Genuine learning loop: turn real paper outcomes into per-stock learned win-rates
+      # that the conviction funnel anchors to (the live "system seekhe galtiyon se").
+      - name: PostClose - Hold outcome learner (real-outcome learning loop)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py hold_outcome_learner -- python engines/learning/hold_outcome_learner.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 4
+
+      - name: PostClose - Capture multi-cap movers into training store
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python engines/analysis/daily_movers_attribution.py --top 5 || true
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 12
+
+      # Short-TF (1D/2D/...) forward-test cycle: resolve yesterday's OPEN picks,
+      # build tomorrow's target+stop plan off official close, log to paper ledger.
+      # Pure paper (Rule #57) — measures the REAL hit-rate before any real money.
+      - name: PostClose - Next-day plan + paper-test cycle
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: |
+          python scripts/run_engine.py next_day_paper_tracker -- python engines/validation/next_day_paper_tracker.py check
+          python engines/prediction/next_day_target_generator.py || true
+          python scripts/run_engine.py next_day_paper_tracker -- python engines/validation/next_day_paper_tracker.py ingest
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 10
+
+      # No direction forecaster here: the project never predicts direction (Rule #65).
+
+      # EVENT RADAR + PROBABILITY BANDS (Rule #65 — direction NEVER claimed):
+      # kal ke KNOWN events + historical-width bands + volatility flags. The
+      # calibration tracker runs check BEFORE record: resolve yesterday's bands
+      # against today's close first, then ledger tomorrow's fresh bands.
+      - name: PostClose - Event radar + probability bands (kal ke KNOWN events, no direction)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: |
+          python scripts/run_engine.py event_radar -- python engines/data/event_radar.py
+          python scripts/run_engine.py probability_bands -- python engines/analysis/probability_bands.py
+          python scripts/run_engine.py big_move_flag -- python engines/analysis/big_move_flag.py
+          python scripts/run_engine.py band_calibration_tracker -- python engines/validation/band_calibration_tracker.py check
+          python scripts/run_engine.py band_calibration_tracker -- python engines/validation/band_calibration_tracker.py record
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 12
+
+      # Held-holdings news/stop guard: scan the holdings for catastrophic news + near-stop
+      # (Rule #60), so alerts work with the laptop off. Runs BEFORE the dividend step so
+      # holding_action_engine can read these alerts. RSS-flaky -> || true. An end-of-day
+      # check, NOT intraday (cloud cron has no tick-by-tick).
+      - name: PostClose - Held-holdings news/stop guard (real holdings, Rule #60)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python -c "from app.news_exit import run; run()" || true
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 12
+
+      # Dividend-goal progress + portfolio-risk snapshot for the dashboard /goal
+      # and /risk pages (mobile-first: refreshed in the cloud so the laptop can be
+      # off). REAL holdings + REAL yfinance dividends — no hardcoded sample.
+      - name: PostClose - Dividend goal + portfolio risk refresh
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: |
+          python scripts/run_engine.py dividend_roadmap_tracker -- python engines/scanning/dividend_roadmap_tracker.py
+          # Rule #66 mistake-prevention: cross-check every holding's dividend + corporate actions
+          # against the INDEPENDENT nse_bhavcopy panel (face-value-split guard) and flag any
+          # discrepancy vs the roadmap. Runs right AFTER the roadmap so it verifies today's figure.
+          python scripts/run_engine.py holdings_dividend_verifier -- python engines/analysis/holdings_dividend_verifier.py
+          python scripts/run_engine.py portfolio_risk_engine -- python engines/analysis/portfolio_risk_engine.py
+          python scripts/run_engine.py holdings_calendar -- python engines/scanning/holdings_calendar.py
+          python scripts/run_engine.py dividend_salary_calendar -- python engines/scanning/dividend_salary_calendar.py
+          python scripts/run_engine.py holding_action_engine -- python engines/analysis/holding_action_engine.py
+          python engines/execution/profit_to_dividend_pipeline.py || true
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 10
+
+      # Refresh the live-price cache for held + watched symbols so the /portfolio,
+      # /watchlist, /tax pages and the Telegram dip-watchlist alert are fresh even
+      # with the laptop off (mobile-first). Prices are cached, never stored in lots.
+      - name: PostClose - Refresh live prices (holdings + watchlist)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: |
+          python - <<'PY' || true
+          from shared import holdings_store as hs, watchlist_store as ws, live_prices as lp
+          syms = sorted({l['symbol'] for l in hs.load_lots() if l.get('symbol')}
+                        | {i['symbol'] for i in ws.load_items() if i.get('symbol')})
+          if syms:
+              lp.refresh_prices(syms)
+          print('refreshed', len(syms), 'prices')
+          PY
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 6
+
+      # Consolidated net worth: refresh MF NAVs from the free AMFI feed, then rebuild
+      # equity+MF+US total so /networth, /goal and /income see the WHOLE corpus.
+      # amfi_nav fails-safe (won't overwrite on a block).
+      - name: PostClose - MF NAV (AMFI) + consolidated net worth
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: |
+          python scripts/run_engine.py amfi_nav -- python engines/data/amfi_nav.py
+          python scripts/run_engine.py networth -- python shared/networth.py
+          python scripts/run_engine.py fire_projection -- python engines/analysis/fire_projection.py
+          python scripts/run_engine.py mf_leak -- python engines/strategy/mf_leak.py
+          python scripts/run_engine.py drawdown_lens -- python engines/analysis/drawdown_lens.py
+          python scripts/run_engine.py earnings_quality -- python engines/analysis/earnings_quality.py
+          # MARKET CONTEXT (Task #3): pre-build the /valuation /seasonality /scorecard cache
+          # artifacts so those pages are READ-ONLY (no request-time yfinance/nsepython fetch).
+          # Same computation as before, just moved off the web request. Network-flaky, but
+          # run_engine.py always exits 0 (the crash is RECORDED, never fatal) — NSE P/E may
+          # block on cloud IP; the last-good artifact then persists = graceful. One module
+          # writes three registry artifacts (valuation/seasonality/scorecard), so it is logged
+          # under `valuation`; the other two stay freshness-tracked (unchanged behaviour).
+          python scripts/run_engine.py valuation -- python engines/analysis/market_context.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 8
+
+      # DIVIDEND GROWTH + GOAL VELOCITY (the dividend-analytics layer). Runs AFTER the
+      # dividend_roadmap step above (which writes per_stock + roadmap_history that these read).
+      # dividend_growth fetches yfinance dividend history (slow); goal_velocity is local/cheap.
+      # History math + straight-line projection — NOT a forecast (Rule #65).
+      - name: PostClose - Dividend growth + goal velocity + goal TIMELINE (recalc)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: |
+          python scripts/run_engine.py dividend_growth -- python engines/scanning/dividend_growth.py
+          python scripts/run_engine.py goal_velocity -- python engines/scanning/goal_velocity.py
+          # CONTRIBUTION LEDGER — configured SIP vs ACTUALLY-DEBITING SIP, plus the dated
+          # watchdog for a paused SIP. Nothing else in the repo reads
+          # assets.json:sip_paused_until, so without this line that resume date has no alarm
+          # attached to it at all. Pure local arithmetic, no network. Runs BEFORE goal_timeline
+          # below so a contribution conflict is visible on the same run that recomputes years.
+          python scripts/run_engine.py contribution_ledger -- python engines/analysis/contribution_ledger.py
+          # DIVIDEND RECONCILE — entitlement -> cash. The goal is "Rs 25,000/month RECEIVED";
+          # this is the only engine that measures RECEIVED. Reads holdings_calendar (written
+          # in the dividend block above) + the receipt ledger. Local, no network.
+          python scripts/run_engine.py dividend_reconcile -- python engines/analysis/dividend_reconcile.py
+          # GOAL TIMELINE ENGINE (P0.1): read-compute-write recalc of years-to-goal (det + 10k MC),
+          # constraint map, allocation search, ladder kill-criterion, milestone dates + recalc-history
+          # append. Reads networth (above) + income_store + dip_hold_oos; CANONICAL years_to_goal_p50.
+          # Runs BEFORE the canonical-registry refresh so the registry reads today's fresh figure.
+          python scripts/run_engine.py goal_timeline -- python engines/analysis/goal_timeline.py
+          # A1 allocation policy: deterministic re-derive from the fresh GTE (operationalizes the
+          # clause-6 review trigger — the locked policy auto-syncs ONLY when GTE inputs_hash changes).
+          python scripts/run_engine.py allocation_policy -- python engines/allocation/allocation_policy.py
+          # A2 position-sizing policy (Kelly->caps + ruin guards; reads A1 ladder cap + dip_hold_oos).
+          # Fetches live prices for the min-ticket table -> network (cloud IP may block; the
+          # crash is recorded by run_engine, never fatal).
+          python scripts/run_engine.py position_sizing_policy -- python engines/allocation/position_sizing_policy.py
+          # A4 profit-booking policy (formalization; reads pop-probe + dip + A1 + A2). Cheap, no network.
+          python scripts/run_engine.py profit_booking_policy -- python engines/allocation/profit_booking_policy.py
+          # A5 cash-management policy (freed capital + drag; rates baked-in 2-source, no network). Cheap.
+          python scripts/run_engine.py cash_management_policy -- python engines/allocation/cash_management_policy.py
+          # A6 tax checklist (H8 formalization; reads mf_leak + assets). Reminders are wired into the brief.
+          python scripts/run_engine.py tax_checklist -- python engines/allocation/tax_checklist.py
+          # re-run GTE once more so its adopted_allocation block reflects the just-written policy
+          python scripts/run_engine.py goal_timeline -- python engines/analysis/goal_timeline.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 8
+
+      # PASSIVE BENCHMARK (active-vs-index decision measurement, Rule #65 — no forecast).
+      # Slow yfinance fetch over all holdings + the index fund, and the number barely moves
+      # day to day, so run WEEKLY (Friday post-close). Writes outputs/reports/benchmark.json.
+      - name: Weekly - Passive benchmark (portfolio vs Nifty index)
+        if: github.event.schedule == '15 10 * * 5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py passive_benchmark -- python engines/analysis/passive_benchmark.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 8
+
+      # Canonical KPI registry (Rule #67): after the KPI writers (dividend_roadmap +
+      # networth above) refresh outputs/reports/canonical_registry.json so the
+      # single-source-of-truth map (which file holds which KPI) stays in sync and
+      # any reader reads the right file. Cheap, no network.
+      - name: PostClose - Canonical KPI registry refresh (Rule 67)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py canonical -- python shared/canonical.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 3
+
+      # Rule #56/#57 go/no-go gate: recompute the forward-test verdict (60%+ on 30+
+      # resolved LIVE signals per strategy) AFTER hold_tracker + outcome steps above
+      # so it always reads today's freshly-resolved outcomes.
+      - name: PostClose - Forward-test verdict (Rule 57 deployment gate)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py forward_test_verdict -- python engines/validation/forward_test_verdict.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 4
+
+      # MONEY COCKPIT + CAPITAL ALLOCATION + OPPORTUNITY FUND + CFO BRIEF (target
+      # architecture 7.1/7.4/7.5/7.3). Runs AFTER dividend_roadmap + networth + canonical
+      # registry + forward-test verdict so headline KPIs and the deploy gate are fresh.
+      # Deterministic, no network, ZERO AI (the durable layer that survives loss of LLM
+      # access). Rule #57: opportunity deploys stay PAPER until the gate passes. Rule #65:
+      # no prediction. Rule #67: cockpit reads canonical KPIs, never recomputes them.
+      - name: PostClose - Cockpit + allocation + opportunity + CFO + Position Engine
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: |
+          python scripts/run_engine.py dividend_safety -- python -c "from engines.analysis.dividend_safety import build; build(write=True)"
+          python scripts/run_engine.py money_cockpit -- python engines/cockpit/money_cockpit.py
+          python scripts/run_engine.py capital_allocation -- python engines/allocation/capital_allocation.py
+          python scripts/run_engine.py opportunity_fund -- python engines/allocation/opportunity_fund.py
+          python scripts/run_engine.py allocation_drift -- python engines/allocation/allocation_drift.py
+          python scripts/run_engine.py income_risk -- python engines/analysis/income_risk.py
+          python scripts/run_engine.py sip_allocator -- python engines/allocation/sip_allocator.py
+          python scripts/run_engine.py cfo_core -- python engines/advisor/cfo_core.py
+          python scripts/run_engine.py position_engine -- python engines/position/position_engine.py
+          python scripts/run_engine.py decision_journal -- python engines/analysis/decision_journal.py
+          python scripts/run_engine.py cfo_report -- python engines/advisor/cfo_report.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 6
+
+      # Market Intelligence (awareness layer): maps PUBLIC events (event_radar + dividend
+      # cut-radar + per-holding material news + FII/DII flow) to MY holdings/watchlist/sectors
+      # with a relevance level + an honest action verb. Runs AFTER event_radar + dividend_safety;
+      # fetches per-holding news (network). NEVER predicts direction (Rule #65). For the brief.
+      - name: PostClose - Market Intelligence (news -> my-stock relevance)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py market_intelligence -- python engines/intelligence/market_intelligence.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 6
+
+      # Self-suggesting advisor: reads the whole system's state -> a daily "what to do /
+      # improve next" list for the brief + /advisor. Runs right BEFORE the brief so the
+      # focus line is fresh. Cheap (reads JSON, no network). Suggestions, not predictions.
+      - name: PostClose - System advisor (daily what-to-do/improve)
+        if: github.event.schedule == '15 6 * * 1-5' || github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py system_advisor -- python engines/analysis/system_advisor.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 3
+
+      # Self-verification watchdog: every engine wired? every artifact fresh? edge+gate
+      # healthy? (har cheez par nazar). Runs after the advisor so it sees a fresh advisor file.
+      - name: PostClose - System health self-check (har cheez par nazar)
+        if: github.event.schedule == '15 6 * * 1-5' || github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py system_health -- python engines/analysis/system_health.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 3
+
+      # Pre-rendered answer pack: copies + freshness-stamps numbers that are already canonical
+      # elsewhere (networth, dividend_roadmap, goal_timeline, position_engine,
+      # holdings_calendar, dip_hold_oos, forward_test_verdict, system_health). Computes nothing
+      # itself, so it must run AFTER all of those, including THIS run's system_health.
+      # No network. best_effort: only the mobile app reads this, so a failure here must never
+      # trip the fail-loud gate for the whole cron.
+      - name: PostClose - Answer pack (pre-rendered, phone-app staging)
+        if: github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/run_engine.py answer_pack -- python engines/advisor/answer_pack.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 3
+
+      - name: Telegram daily brief (pre-close buyable + post-close record)
+        if: github.event.schedule == '15 6 * * 1-5' || github.event.schedule == '15 10 * * 1-5' || github.event_name == 'workflow_dispatch'
+        run: python scripts/autonomous_brief.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTIFY_FORCE: '1'   # send the daily brief
+          PYTHONIOENCODING: utf-8
+
+      # ---- WEEKLY (Saturday): re-validate the deploy whitelist ----
+      - name: Weekly - Walk-forward (anti-overfitting)
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py walkforward_validator -- python engines/validation/walkforward_validator.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 15
+
+      - name: Weekly - Edge finder (refresh win-rate whitelist)
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py edge_finder -- python engines/validation/edge_finder.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 15
+
+      # Re-run the dip-hold +3% OOS backtest. Several modules read its result file
+      # (dip_hold_oos.json), so it must not go stale. It is a measured base rate, not an
+      # edge: a random entry beats it. Runs BEFORE edge_health so the watchdog reads a
+      # fresh file.
+      - name: Weekly - Dip-hold OOS re-prober (refresh dip_hold_oos.json)
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py dip_hold_oos -- python engines/validation/dip_hold_oos.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 15
+
+      # Refresh the quick-pop OOS probe that /strategy's "quick-book = NET NEGATIVE" card
+      # cites. Without a scheduled producer the file goes
+      # stale; keep it maintained so the honesty scorecard isn't frozen (Rule #65).
+      - name: Weekly - One-day pop probe (quick-book net-negative artifact)
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py oneday_pop_probe -- python engines/validation/oneday_pop_probe.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 12
+
+      # Watchdog for the dip-hold +3% base rate (Rule #65): blends the
+      # OOS artifact + live hold ledger into a HEALTHY/WATCH/DEGRADED verdict and
+      # flags when the OOS validation itself is stale (>45 days old).
+      - name: Weekly - Edge health monitor (dip-hold decay watchdog)
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py edge_health_monitor -- python engines/validation/edge_health_monitor.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 4
+
+      # Refresh the band OOS coverage artifact (Rule #65: every band claim in the
+      # daily brief cites band_walkforward_oos.json — keep it fresh weekly).
+      - name: Weekly - Band walk-forward OOS (Rule 65 artifact refresh)
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py band_walkforward -- python engines/validation/band_walkforward.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 15
+
+      # Macro risk overlay (cycle theories + VIX/200MA/FII stress score).
+      # A weekly refresh is enough for a slow-moving 0-100 regime risk score. Informational only — no trade gating.
+      - name: Weekly - Black swan risk refresh
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py black_swan_predictor -- python engines/scanning/black_swan_predictor.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 6
+
+      # LOOK-THROUGH OVERLAP: mutual funds plus direct stocks, a diversification-honesty
+      # check. MONTHLY, not weekly — its real inputs (NSE index constituent lists,
+      # AMC category membership) reconstitute at most quarterly, so a weekly run would just
+      # burn the index-CSV fetch for an identical answer 3 weeks out of 4. Reuses the existing
+      # Saturday trigger rather than adding a 5th cron schedule (a schedule that fires almost
+      # no engines still trips the fail-loud gate for zero benefit) — gated to the one Saturday
+      # whose day-of-month falls in 15-21, which every calendar month contains exactly one of
+      # (any 7-day window spans a full week, so this is a guaranteed once-a-month firing, not
+      # a "some months skip it" heuristic). Runs AFTER portfolio_risk_engine, whose weekday
+      # PostClose output (outputs/reports/portfolio_risk.json) it reads — Saturday carries no
+      # PostClose run of its own, so this always reads Friday's fresh copy, never same-day-stale.
+      - name: Monthly - Look-through overlap (diversification-honesty check)
+        if: github.event.schedule == '30 4 * * 6'
+        run: |
+          DOM=$(date +%d)
+          if [ "$DOM" -ge 15 ] && [ "$DOM" -le 21 ]; then
+            python scripts/run_engine.py lookthrough_overlap -- python engines/analysis/lookthrough_overlap.py
+          else
+            echo "skip lookthrough_overlap - not this month's Saturday (day-of-month $DOM, window 15-21)"
+          fi
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 6
+
+      # MF ROT / DIVERGENCE MONITOR — "is one of my funds behaving unusually, vs its own
+      # history and vs the funds that faced the same market?" Monitoring ONLY: it never picks
+      # a fund, never recommends a switch, and weights rank LEVEL at 0.0 (Rule #65).
+      # WEEKLY because it makes ~117 outbound GETs (AMFI feed + one mfapi NAV-history call per
+      # uncached peer) — too slow and too flaky for daily, and the signal moves monthly.
+      # Rule #10: on the cloud runner the peer-sampled scheme codes (owned codes mixed in with
+      # peers) go to api.mfapi.in, and mf_rot_monitor.json (which names the funds) is
+      # auto-committed, so run this only in a PRIVATE repo. Nothing else is uploaded.
+      - name: Weekly - MF rot/divergence monitor (monitoring only, no fund picking)
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py mf_rot_monitor -- python engines/strategy/mf_rot_monitor.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 12
+
+      # Refresh the FULL NSE equity master (~2400 names) + flag new listings, so no quality
+      # or newly-listed stock is ever invisible. Coverage/discovery only — NOT a
+      # BUY source (Rule #5/#65). May fail on cloud IP (NSE blocks) -> || true, file persists.
+      - name: Weekly - NSE universe master refresh (full market + new listings)
+        if: github.event.schedule == '30 4 * * 6'
+        run: python scripts/run_engine.py nse_universe -- python engines/data/nse_universe.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 6
+
+      # Backlog Item #1 — FINAL authoritative health compute: runs after ALL engines (daily +
+      # weekly), on every trigger incl Saturday, so system_health.json (the dashboard's source
+      # of truth at /selfcheck) reflects this run's full execution log (run_status.json) + artifact
+      # freshness. always() so a prior step failing (e.g. the brief) does not skip it.
+      - name: Compute run health (authoritative — reads full execution log)
+        if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        run: python scripts/run_engine.py system_health -- python engines/analysis/system_health.py
+        env: { PYTHONIOENCODING: utf-8 }
+        timeout-minutes: 3
+
+      # ---- Persist results so they ACCUMULATE across ephemeral cloud runs ----
+      # if: always() so a failed earlier step (e.g. the Telegram brief) NEVER blocks
+      # committing the day's freshly-generated artifacts.
+      - name: Auto-commit results
+        if: always()
+        run: |
+          git config --local user.email "actions@github.com"
+          git config --local user.name "GitHub Actions"
+          # add each file individually so one missing file never blocks the rest
+          # (git add is atomic over a pathspec list — a single missing path drops all)
+          for f in outputs/data/move_history.jsonl \
+                   outputs/signals/profit_assured_signals.json profit_assured_log.json \
+                   profit_assured_capital.json outputs/reports/edge_finder.json \
+                   outputs/reports/dip_hold_oos.json outputs/reports/oneday_pop_probe.json \
+                   outputs/reports/walkforward_results.json outputs/reports/mover_scan.json \
+                   next_day_plan.json outputs/trades/next_day_paper_ledger.jsonl \
+                   outputs/reports/next_day_paper_report.json \
+                   outputs/signals/dip_hold_candidates.json \
+                   outputs/signals/phased_conviction.json \
+                   outputs/signals/deep_value_alert.json outputs/signals/deep_verify_top.json \
+                   outputs/trades/hold_ledger.jsonl outputs/reports/hold_tracker_report.json \
+                   outputs/learning/learned_winrates.json outputs/learning/learning_log.jsonl \
+                   outputs/reports/forward_test_verdict.json \
+                   outputs/reports/edge_health.json black_swan_alert.json \
+                   outputs/reports/event_radar.json outputs/reports/probability_bands.json \
+                   outputs/reports/big_move_flags.json outputs/trades/band_calibration_ledger.jsonl \
+                   outputs/reports/band_calibration_report.json outputs/reports/band_walkforward_oos.json \
+                   outputs/trades/profit_to_dividend_log.json profit_to_dividend_status.json \
+                   outputs/reports/dividend_roadmap.json outputs/reports/dividend_roadmap_history.json \
+                   outputs/reports/portfolio_risk.json outputs/reports/holdings_calendar.json \
+                   outputs/reports/dividend_salary_calendar.json outputs/reports/holdings_dividend_verification.json \
+                   outputs/reports/holding_actions.json outputs/alerts/news_driven_exit_alerts.json \
+                   outputs/reports/system_advisor.json outputs/reports/system_health.json \
+                   outputs/reports/data_coverage.json \
+                   outputs/cache/live_prices.json outputs/cache/market_regime.json \
+                   outputs/cache/valuation.json outputs/cache/seasonality.json outputs/cache/scorecard.json \
+                   outputs/reports/networth.json outputs/reports/mf_nav.json \
+                   outputs/reports/mf_leak.json outputs/reports/drawdown_lens.json \
+                   outputs/reports/mf_rot_monitor.json \
+                   outputs/reports/earnings_quality.json \
+                   outputs/reports/canonical_registry.json \
+                   outputs/reports/money_cockpit.json outputs/reports/capital_allocation.json \
+                   outputs/reports/opportunity_fund.json outputs/reports/cfo_advice.json \
+                   outputs/reports/dividend_safety.json outputs/reports/position_engine.json \
+                   outputs/reports/decision_journal.json \
+                   outputs/reports/income_risk.json outputs/reports/allocation_drift.json \
+                   outputs/reports/sip_allocation.json outputs/reports/cfo_report.json \
+                   outputs/reports/dividend_salary_calendar.json outputs/reports/holdings_dividend_verification.json \
+                   outputs/reports/dividend_growth.json outputs/reports/dividend_goal_velocity.json \
+                   outputs/reports/contribution_ledger.json outputs/reports/dividend_reconcile.json \
+                   outputs/reports/answer_pack.json outputs/reports/lookthrough_overlap.json \
+                   outputs/reports/goal_timeline.json outputs/reports/goal_timeline_history.json \
+                   outputs/reports/allocation_policy.json outputs/reports/position_sizing_policy.json \
+                   outputs/reports/profit_booking_policy.json outputs/reports/cash_management_policy.json \
+                   outputs/reports/tax_checklist.json \
+                   docs/policy/CAPITAL_ALLOCATION_POLICY.md \
+                   outputs/reports/fire_projection.json \
+                   outputs/reports/market_intelligence.json outputs/reports/benchmark.json \
+                   outputs/reports/harness_acceptance.json \
+                   nse_equity_master.json; do
+            git add -f "$f" 2>/dev/null || true
+          done
+          git add -f outputs/data/daily_moves_*.json 2>/dev/null || true
+          # P0.2 edge-test harness per-test artifacts (research-only; DB itself is gitignored)
+          git add -f outputs/research/harness_*.json 2>/dev/null || true
+          git add -f outputs/reports/exit_framework_validation.json 2>/dev/null || true
+          git add -f outputs/reports/vol_targeting_test.json 2>/dev/null || true
+          git add -f outputs/reports/risk_budget_policy.json 2>/dev/null || true
+          git add -f outputs/reports/regime_guard_test.json 2>/dev/null || true
+          git add -f outputs/reports/valuation_tilt_test.json 2>/dev/null || true
+          git add -f outputs/reports/insider_cluster_test.json 2>/dev/null || true
+          git add -f outputs/reports/pead_test.json 2>/dev/null || true
+          git add -f outputs/reports/delivery_micro_test.json 2>/dev/null || true
+          git add -f outputs/reports/fii_flow_test.json 2>/dev/null || true
+          git add -f outputs/reports/sector_rotation_test.json 2>/dev/null || true
+          git diff --staged --quiet || git commit -m "Autonomous run - $(date -u +%Y-%m-%dT%H:%M)"
+          # Rebase on origin first (a delayed/overlapping run or a laptop UI-commit may have
+          # moved main) + retry, so a day's artifacts are never SILENTLY dropped by a stale push.
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin main || true
+            git push && break || { echo "push attempt $i failed; retrying"; sleep 5; }
+          done
+
+      # Backlog Item #1 — FAIL-LOUD GATE + NOTIFY. Reads system_health.json (the source of truth,
+      # just committed). Exits 1 — turning the run RED + triggering GitHub's native failure email —
+      # if any CORE engine is FAILED/STALE, and relays ONE Telegram on top. Runs AFTER auto-commit
+      # so the day's artifacts are always persisted first. Telegram is best-effort; the gate (exit
+      # code + the /selfcheck dashboard) is the real signal, never the notification.
+      - name: Run-health gate + alert (reads system_health.json — the source of truth)
+        if: always()
+        run: python scripts/cron_health_alert.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTIFY_FORCE: '1'
+          PYTHONIOENCODING: utf-8

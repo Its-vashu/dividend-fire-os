@@ -1,0 +1,10 @@
+# Streamlit config — Rule #10 + #43.
+# DEFAULT bind = localhost only, so a plain `streamlit run ...` is NOT on the LAN.
+# The mobile launcher overrides this with --server.address 0.0.0.0 on purpose
+# (phone access) — and that dashboard is password-gated, so data stays protected.
+[server]
+address = "127.0.0.1"
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false

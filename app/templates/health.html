@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Health — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">System Health</h1>
+<p class="text-sm text-slate-500 mb-4">Now: {{ now | ist('%d-%b-%Y %H:%M:%S') }} IST</p>
+
+<section class="mb-6">
+  <h2 class="font-semibold mb-2">Scheduled Jobs</h2>
+  {% if not jobs %}
+    <div class="text-sm text-slate-500">Scheduler disabled or no jobs registered.</div>
+  {% else %}
+    <ul class="text-sm space-y-1">
+      {% for j in jobs %}
+        <li class="bg-white border rounded p-2">
+          <span class="font-mono font-semibold">{{ j.id }}</span>
+          — next run: <span class="text-slate-600">{{ j.next_run }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+
+<section>
+  <h2 class="font-semibold mb-2">Recent Runs</h2>
+  {% if not health %}
+    <div class="text-sm text-slate-500">No runs recorded yet.</div>
+  {% else %}
+    <ul class="text-sm space-y-1">
+      {% for h in health %}
+        <li class="bg-white border rounded p-2">
+          <div class="flex items-center justify-between">
+            <span class="font-mono">{{ h.job_name }}</span>
+            <span class="px-2 py-0.5 text-xs rounded
+              {% if h.status == 'GREEN' %}bg-green-100 text-green-700
+              {% elif h.status == 'YELLOW' %}bg-yellow-100 text-yellow-700
+              {% else %}bg-red-100 text-red-700{% endif %}">{{ h.status }}</span>
+          </div>
+          <div class="text-xs text-slate-500">
+            started {{ h.started_at | ist('%d-%b %H:%M:%S') }}
+            {% if h.duration_sec %} • {{ '%.1f'|format(h.duration_sec) }}s{% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+</section>
+{% endblock %}

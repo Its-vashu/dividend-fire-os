@@ -1,0 +1,29 @@
+# ENGINE deps — canonical pin file (the ONE place to bump engine versions).
+# Pinned so that every install gets the versions the tests ran on.
+# Consumers: .github/workflows/autonomous_daily.yml (Install deps) and
+#            .github/workflows/ci.yml (engine-deps install line; web stack is
+#            pinned separately in requirements-web.txt).
+# UPGRADE POLICY: never bump casually. To upgrade, change the pin HERE only,
+# push, and require green CI + a green autonomous_daily run before trusting
+# results.
+#
+# Core engine deps (installed by both workflows):
+yfinance==1.4.1
+numpy==2.4.6
+pandas==3.0.3
+requests==2.34.2
+feedparser==6.0.12
+scikit-learn==1.9.0
+# Direct engine imports that the green runs got transitively — pinned so they
+# can't drift if a parent package drops them:
+#   scipy: engines/strategy/portfolio_optimizer.py (was transitive via scikit-learn)
+#   beautifulsoup4 (bs4): engines/data/*.py + engines/scanning/*.py (was transitive via yfinance)
+scipy==1.17.1
+beautifulsoup4==4.15.0
+# Reads the mutual-fund statement PDF in shared/cas_parser.py; [crypto] opens the
+# password-protected ones.
+pypdf[crypto]==7.4.2
+# NOT listed (deliberate): xgboost, vaderSentiment, mftool, nsepython,
+# jugaad-data, openpyxl — imported only by engines the workflows never run;
+# they were absent from the green-run install set, so there is no proven
+# version to pin. Install manually if running those engines locally.

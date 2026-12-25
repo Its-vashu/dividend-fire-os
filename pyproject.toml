@@ -1,0 +1,37 @@
+# Project metadata + tool config for the Dividend FIRE operating system.
+# This repo is an APPLICATION, not a distributable package — there is
+# deliberately no [build-system] section and nothing here is pip-installable.
+
+[project]
+name = "dividend-fire-os"
+version = "0.1.0"
+description = "Paper-only, honesty-first personal dividend-investing operating system for Indian equities: FastAPI + HTMX dashboard, measurement/alerting engines, and daily cloud automation. It measures, tracks and alerts — it never places trades and never predicts returns."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+
+# DEPENDENCIES ARE DELIBERATELY NOT LISTED HERE.
+# The canonical pinned lists live in the requirements files, whose headers
+# carry the upgrade policy and green-run provenance. Duplicating the pins
+# here would create a second source of truth:
+#   requirements-web.txt  — FastAPI/uvicorn/APScheduler web stack (pinned)
+#   requirements.txt      — engine deps: yfinance/pandas/numpy/... (pinned)
+#   requirements-dev.txt  — test/lint tooling
+
+# NOTE: pytest configuration intentionally lives in pytest.ini (testpaths,
+# norecursedirs, filterwarnings). Do NOT add [tool.pytest.ini_options] here —
+# two config homes invite drift, and pytest.ini is the one CI relies on.
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+# archive/ and experiments/ are private-tree folders that may exist locally; outputs/
+# is generated artifacts.
+extend-exclude = ["archive", "experiments", "outputs"]
+
+[tool.ruff.lint]
+# Conservative on purpose: only syntax errors (E9) and undefined-name /
+# invalid-comparison bugs (F63, F7, F82) — checks that are always real
+# defects, so the existing codebase passes today. Broaden the select list
+# deliberately, in a dedicated commit, once a wider baseline is cleaned.
+select = ["E9", "F63", "F7", "F82"]

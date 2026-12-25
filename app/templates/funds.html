@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Funds — Direct vs Regular leak{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">🧾 Mutual Funds <span class="text-sm font-normal text-slate-500">— Direct vs Regular leak</span></h1>
+<p class="text-sm text-slate-500 mb-4">A Regular plan is the same fund with a distributor commission inside, often around <b>1% a year</b>. Over 20 years the difference adds up. Changing the plan counts as selling and buying again, so exit load and capital-gains tax can apply.</p>
+
+{% if not data or not data.funds %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">No mutual fund data — see <a href="/networth" class="underline">/networth</a>.</div>
+{% else %}
+{% set vc = 'red' if data.n_regular else ('amber' if data.n_unknown else 'green') %}
+<div class="bg-{{ vc }}-50 border border-{{ vc }}-200 rounded-lg p-3 mb-4 text-sm text-{{ vc }}-900">
+  <b>{{ data.headline }}</b>
+  {% if data.annual_leak_now %}<div class="mt-1">Current leak: ~₹{{ '{:,.0f}'.format(data.annual_leak_now) }}/yr → ~₹{{ '{:,.0f}'.format(data.lifetime_leak_20yr) }} less corpus over 20 years.</div>{% endif %}
+</div>
+
+<div class="overflow-x-auto border rounded-lg mb-3">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+      <th class="text-left px-3 py-2">Fund</th><th class="text-right px-3 py-2">Value</th>
+      <th class="text-left px-3 py-2">Plan</th><th class="text-right px-3 py-2">Leak/yr</th>
+      <th class="text-left px-3 py-2">Status</th></tr></thead>
+    <tbody>
+      {% for f in data.funds %}
+      {% set sc = 'red' if f.plan=='Regular' else ('amber' if f.plan=='Unknown' else 'green') %}
+      <tr class="border-t">
+        <td class="px-3 py-2 font-medium">{{ f.name }}</td>
+        {# value is null when units are genuinely unknown (for example a folio
+           the broker app does not show). Never format null, and never show it as ₹0: an unknown value
+           displayed as zero is a fabricated number. UNKNOWN stays UNKNOWN. #}
+        <td class="px-3 py-2 text-right">
+          {%- if f.value is not none %}₹{{ '{:,.0f}'.format(f.value) }}
+          {%- else %}<span class="text-amber-700 text-xs">UNKNOWN</span>{% endif %}</td>
+        <td class="px-3 py-2">
+          <form method="post" action="/funds/plan/{{ f.id }}" class="flex gap-1 items-center">
+            <select name="plan" class="border rounded px-1 py-0.5 text-xs">
+              <option value="Direct"  {{ 'selected' if f.plan=='Direct' }}>Direct</option>
+              <option value="Regular" {{ 'selected' if f.plan=='Regular' }}>Regular</option>
+              <option value="Unknown" {{ 'selected' if f.plan=='Unknown' }}>Unknown</option>
+            </select>
+            <button class="text-[11px] text-blue-700 underline">save</button>
+          </form>
+        </td>
+        {# null leak != zero leak. A Regular fund of unknown value HAS a leak we simply cannot
+           size; rendering it as '—' would read as "no leak" and understate the true total. #}
+        <td class="px-3 py-2 text-right">
+          {%- if f.annual_leak is none %}<span class="text-amber-700 text-xs">UNKNOWN</span>
+          {%- elif f.annual_leak %}₹{{ '{:,.0f}'.format(f.annual_leak) }}
+          {%- else %}—{% endif %}</td>
+        <td class="px-3 py-2"><span class="text-{{ sc }}-700 text-xs">{{ f.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="text-[11px] text-slate-400">{{ data.note }} · The plan type is visible in your broker app (the scheme name contains "Direct" / "Regular"). Mark it here → the leak is computed correctly.</p>
+{% endif %}
+
+<hr class="my-6 border-slate-200">
+
+<h2 class="text-xl font-bold mb-1">🩺 Rot / divergence monitor <span class="text-sm font-normal text-slate-500">— monitoring only</span></h2>
+{% if not rot %}
+  <div class="bg-slate-50 border border-slate-200 rounded p-4 text-sm text-slate-600">
+    Not generated yet. Run <code class="bg-slate-100 px-1 rounded">python engines/strategy/mf_rot_monitor.py</code> (weekly, ~1-2 min).
+  </div>
+{% else %}
+{% if rot.is_stale %}
+<div class="bg-amber-50 border border-amber-300 rounded-lg p-3 mb-3 text-sm text-amber-900">
+  ⚠️ <b>This monitor is out of date</b> — generated {{ rot.stale_generated }}{% if rot.stale_age_days is not none %} ({{ rot.stale_age_days }} days ago){% endif %}.
+  It is a weekly engine; re-run <code class="bg-amber-100 px-1 rounded">python engines/strategy/mf_rot_monitor.py</code>
+  before reading anything below as current.
+</div>
+{% endif %}
+<div class="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-3 text-sm">
+  <div class="font-semibold text-slate-800">{{ rot.coverage }}</div>
+  <div class="text-[12px] text-slate-600 mt-1">{{ rot.framing }}</div>
+  <div class="text-[12px] text-slate-600 mt-1">{{ rot.attention_note }}</div>
+  <div class="text-[11px] text-slate-500 mt-1">Generated {{ rot.generated }} · AMFI feed {{ rot.feed_date }} · weights: rank-decay 0.35, self-divergence 0.25, relative drawdown 0.20, identity 0.20 · rank <b>level</b> weight 0.</div>
+</div>
+
+<div class="overflow-x-auto border rounded-lg mb-3">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+      <th class="text-left px-3 py-2">Fund</th>
+      <th class="text-left px-3 py-2">Category</th>
+      {# weight 0.0 in the engine's own scoring. It is shown because hiding a number the
+         reader will meet elsewhere is its own dishonesty — but it must NOT read like a
+         headline, so it is rendered small and grey and says its own weight. #}
+      <th class="text-right px-3 py-2 font-normal text-slate-400">1Y peer %ile<br><span class="text-[10px]">descriptive · weight 0</span></th>
+      <th class="text-left px-3 py-2">Rank trend (1y)</th>
+      <th class="text-right px-3 py-2">Attention</th>
+      <th class="text-left px-3 py-2">Identity</th></tr></thead>
+    <tbody>
+      {% for f in rot.funds %}
+      {% if f.status == 'monitored' %}
+      {% set ac = 'red' if (f.attention_score or 0) >= 50 else ('amber' if (f.attention_score or 0) >= 25 else 'slate') %}
+      <tr class="border-t">
+        <td class="px-3 py-2 font-medium">{{ f.name }}</td>
+        <td class="px-3 py-2 text-xs text-slate-600">{{ f.category }}<div class="text-[11px] text-slate-400">{{ f.peers_eligible }} peers</div></td>
+        <td class="px-3 py-2 text-right text-xs text-slate-400">
+          {% if f.is_index %}n/a (index)
+          {% else %}{{ f.rank_level.percentile_1y if f.rank_level.percentile_1y is not none else '—' }}{% endif %}
+        </td>
+        <td class="px-3 py-2 text-xs">
+          {% if f.is_index %}
+            tracking gap <b>{{ f.index_tracking.gap_bps }} bps</b> vs peer-median of {{ f.index_tracking.peers }} “{{ f.index_tracking.index_token }}” funds ({{ f.index_tracking.flag }})
+          {% else %}
+            {# NO red/green here, deliberately. The engine's whole design position is that it
+               describes a measurement and never renders a verdict on a fund — and red/green
+               IS a verdict ("sell this" / "keep this"), which is exactly the fund-picking the
+               published persistence evidence says nobody can do. Direction is carried by the
+               word and the arrow; the only coloured column on this row stays `attention`,
+               and that is the engine's OWN published look-at cutoff, not a judgement. #}
+            <span class="text-slate-700 font-medium">{{ '↓' if f.rank_decay.trend == 'DETERIORATING' else ('↑' if f.rank_decay.trend == 'IMPROVING' else '·') }} {{ f.rank_decay.trend }}</span>
+            <span class="text-slate-500">({{ f.rank_decay.slope_pp_per_year }} pp/yr)</span>
+            <div class="text-[11px] text-slate-400">3y drawdown {{ f.relative_drawdown.max_dd_pct }}% vs category median {{ f.relative_drawdown.peer_median_dd_pct }}%</div>
+          {% endif %}
+        </td>
+        <td class="px-3 py-2 text-right text-{{ ac }}-700 font-semibold">{{ f.attention_score }}</td>
+        <td class="px-3 py-2 text-xs">
+          {% if f.identity_change.changed %}<span class="text-amber-700">CHANGED</span>
+            {% for c in f.identity_change.changes %}<div class="text-[11px] text-slate-500">{{ c.field }}: {{ c.before }} → {{ c.after }}</div>{% endfor %}
+          {% elif f.identity_change.baseline %}<span class="text-slate-400">baseline run</span>
+          {% else %}<span class="text-slate-400">unchanged</span>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr class="border-t bg-amber-50/40">
+        <td class="px-3 py-2 font-medium">{{ f.name }}</td>
+        <td class="px-3 py-2 text-xs text-slate-600" colspan="5">
+          <span class="uppercase text-[11px] font-semibold text-amber-700">{{ f.status or 'excluded' }}</span> — {{ f.reason }}
+          {% if f.fix %}<div class="text-[11px] text-slate-500 mt-0.5">{{ f.fix }}</div>{% endif %}
+          {% for c in f.candidate_codes_for_owner_confirmation or [] %}
+            <div class="text-[11px] text-slate-500">candidate: <code>{{ c.scheme_code }}</code> {{ c.name }} — {{ c.plan_option }}, NAV ₹{{ c.nav }}</div>
+          {% endfor %}
+        </td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if rot.look_at_these %}
+<div class="bg-amber-50 border border-amber-200 rounded p-3 mb-3 text-sm text-amber-900">
+  <b>Look at these:</b> {{ rot.look_at_these | join(', ') }}. {{ rot.attention_note }}
+</div>
+{% endif %}
+
+<details class="text-[11px] text-slate-500 mb-2">
+  <summary class="cursor-pointer text-slate-600">What this does and does not measure</summary>
+  <p class="mt-2">{{ rot.persistence_note }}</p>
+  <p class="mt-2">{{ rot.index_proxy_note }}</p>
+  <p class="mt-2">{{ rot.lineage_note }}</p>
+  <p class="mt-2">{{ rot.freshness_incident }}</p>
+  <ul class="mt-2 list-disc ml-4">{% for l in rot.known_limitations or [] %}<li>{{ l }}</li>{% endfor %}</ul>
+  <p class="mt-2">{{ rot.note }}</p>
+</details>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,29 @@
+{
+  "updated_at": "2026-01-01T09:00:00",
+  "items": [
+    {
+      "id": 1,
+      "symbol": "ITC",
+      "target_price": 380.0,
+      "buy_amount": 2500.0,
+      "note": "example: FMCG staple, dividend anchor",
+      "added_at": "2026-01-01"
+    },
+    {
+      "id": 2,
+      "symbol": "COALINDIA",
+      "target_price": 350.0,
+      "buy_amount": 2500.0,
+      "note": "example: high-yield PSU miner",
+      "added_at": "2026-01-01"
+    },
+    {
+      "id": 3,
+      "symbol": "RECLTD",
+      "target_price": 320.0,
+      "buy_amount": null,
+      "note": "example: alert-only (no buy amount set)",
+      "added_at": "2026-01-01"
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Tax / LTCG — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Tax &amp; LTCG timing</h1>
+<p class="text-sm text-slate-500 mb-4">How the holding period changes the tax on a gain: 20% up to 12 months (STCG), 12.5% after that (LTCG), with ₹1.25L of long-term gains a year exempt. FY {{ summary.fy }}.</p>
+
+<!-- honest banner -->
+<div class="bg-slate-50 border rounded-lg p-3 mb-4 text-xs text-slate-600">
+  <div>{{ summary.rules_source }}.</div>
+  <div class="mt-1">What you really pay depends on your total income and on the tax regime you use; this page does not know either.</div>
+  <div class="mt-1 text-slate-400">Prices as of {{ prices_as_of or 'never — refresh on /portfolio' }}. Paper-only research view, not tax advice.</div>
+</div>
+
+{% if n_missing %}
+<div class="bg-amber-50 border border-amber-200 rounded p-3 mb-4 text-sm text-amber-800">
+  {{ n_missing }} lot(s) have no buy date — set them on <a href="/portfolio" class="underline font-semibold">/portfolio</a> to enable tax timing for them.
+</div>
+{% endif %}
+
+<!-- summary cards -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Long-term gain (unrealized)</div><div class="text-lg font-semibold">₹{{ summary.long_term_gain|round|int }}</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">₹1.25L exemption left (FY)</div><div class="text-lg font-semibold text-green-700">₹{{ summary.ltcg_exemption_left|round|int }}</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Short-term gain (unrealized)</div><div class="text-lg font-semibold">₹{{ summary.short_term_gain|round|int }}</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">LTCG tax if booked now</div><div class="text-lg font-semibold">₹{{ summary.ltcg_tax_now|round|int }}</div></div>
+</div>
+
+<!-- short-term lots, soonest 12-month date first -->
+{% if waiting %}
+<h2 class="text-lg font-semibold mb-2">Short-term lots and their 12-month date</h2>
+<div class="overflow-x-auto border rounded-lg mb-4">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs">
+      <tr><th class="text-left px-3 py-2">Stock</th><th class="text-right px-3 py-2">Buy date</th><th class="text-right px-3 py-2">Days to LTCG</th><th class="text-right px-3 py-2">LTCG on</th><th class="text-right px-3 py-2">Gain</th><th class="text-right px-3 py-2">Tax difference</th></tr>
+    </thead>
+    <tbody>
+      {% for w in waiting %}
+      <tr class="border-t">
+        <td class="px-3 py-2 font-mono font-semibold">{{ w.symbol }}</td>
+        <td class="px-3 py-2 text-right text-xs">{{ w.buy_date }}</td>
+        <td class="px-3 py-2 text-right font-semibold {{ 'text-green-700' if w.days_to_ltcg <= 30 else '' }}">{{ w.days_to_ltcg }}</td>
+        <td class="px-3 py-2 text-right text-xs">{{ w.ltcg_date }}</td>
+        <td class="px-3 py-2 text-right">{% if w.gain is defined %}₹{{ w.gain|round|int }}{% else %}—{% endif %}</td>
+        <td class="px-3 py-2 text-right text-green-700">{% if w.tax_saved_if_held_to_lt %}₹{{ w.tax_saved_if_held_to_lt|round|int }}{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="text-xs text-slate-400 mb-4">Soonest 12-month date first. "Tax difference" = 20% minus 12.5% on the current gain, and it only matters when a lot is sold.</p>
+{% endif %}
+
+<!-- all lots -->
+<h2 class="text-lg font-semibold mb-2">All lots</h2>
+<div class="overflow-x-auto border rounded-lg">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs">
+      <tr><th class="text-left px-3 py-2">Stock</th><th class="text-right px-3 py-2">Qty</th><th class="text-center px-3 py-2">Term</th><th class="text-right px-3 py-2">Held (days)</th><th class="text-right px-3 py-2">Days to LTCG</th><th class="text-right px-3 py-2">Gain</th></tr>
+    </thead>
+    <tbody>
+      {% for c in lots %}
+      <tr class="border-t">
+        <td class="px-3 py-2 font-mono font-semibold">{{ c.symbol }}<span class="block text-[10px] text-slate-400 font-sans">{{ c.buy_date or 'no date' }}</span></td>
+        <td class="px-3 py-2 text-right">{{ c.qty }}</td>
+        <td class="px-3 py-2 text-center">
+          {% if c.term == 'LONG' %}<span class="px-1.5 py-0.5 rounded bg-green-100 text-green-700 text-xs">LONG</span>
+          {% elif c.term == 'SHORT' %}<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-xs">SHORT</span>
+          {% else %}<span class="text-slate-400 text-xs">—</span>{% endif %}
+        </td>
+        <td class="px-3 py-2 text-right">{{ c.holding_days if c.has_date else '—' }}</td>
+        <td class="px-3 py-2 text-right">{{ c.days_to_ltcg if c.has_date else '—' }}</td>
+        <td class="px-3 py-2 text-right {{ 'text-green-700' if c.get('is_gain') else ('text-red-700' if c.get('gain', 0) < 0 else '') }}">{% if c.gain is defined %}₹{{ c.gain|round|int }}{% else %}—{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

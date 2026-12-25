@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Watchlist — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Price Watchlist — your own price rules</h1>
+<p class="text-sm text-slate-500 mb-4">Set a price for a stock and, if you like, an amount. The app checks the price every day, tells you when it is reached and works out how many shares the amount covers. <b>You set the rule, the app only watches.</b> It never places an order.</p>
+
+{% if n_at %}
+<div class="bg-green-50 border border-green-300 rounded p-3 mb-4 text-sm text-green-800 font-semibold">
+  🎯 {{ n_at }} of your prices reached — see below.
+</div>
+{% endif %}
+
+<div class="flex flex-wrap items-center gap-2 mb-4 text-xs text-slate-500">
+  <span>{{ rows|length }} watches · {{ n_at }} at your price · prices as of {{ prices_as_of or 'never' }}</span>
+  <form method="post" action="/watchlist/refresh-prices" class="inline">
+    <button class="px-2 py-1 rounded bg-slate-800 text-white hover:bg-slate-700">↻ Refresh prices</button>
+  </form>
+  <form method="post" action="/watchlist/seed" class="inline">
+    <button class="px-2 py-1 rounded bg-slate-600 text-white hover:bg-slate-500" title="Add the names from the research ranking that are close to its price filter">↧ Pull from ranking</button>
+  </form>
+</div>
+
+<!-- Add a watch -->
+<details class="mb-4 bg-white border rounded-lg p-3">
+  <summary class="cursor-pointer font-semibold text-sm">+ Add a price rule</summary>
+  <form method="post" action="/watchlist/add" class="grid grid-cols-2 md:grid-cols-5 gap-2 mt-3 text-sm">
+    <input name="symbol" placeholder="Symbol (e.g. RECLTD)" required class="border rounded px-2 py-1">
+    <input name="target_price" type="number" step="0.01" min="0.01" placeholder="Your price ₹" required class="border rounded px-2 py-1">
+    <input name="buy_amount" type="number" step="1" min="0" placeholder="Amount ₹ (optional)" class="border rounded px-2 py-1">
+    <input name="note" placeholder="Note (optional)" class="border rounded px-2 py-1">
+    <button class="px-3 py-1 rounded bg-green-700 text-white hover:bg-green-800">Add rule</button>
+  </form>
+  <p class="text-[11px] text-slate-400 mt-2">The amount is optional. With an amount the app also shows how many shares it covers (₹ ÷ price, rounded down).</p>
+</details>
+
+{% if not rows %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">No rules yet. Add one above, or use "Pull from ranking" to import names from the research ranking.</div>
+{% else %}
+<div class="overflow-x-auto border rounded-lg">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs">
+      <tr><th class="text-left px-3 py-2">Stock</th><th class="text-right px-3 py-2">Your price ₹</th><th class="text-right px-3 py-2">CMP</th><th class="text-right px-3 py-2">Distance</th><th class="text-right px-3 py-2">Amount ÷ price</th><th class="text-center px-3 py-2">Status</th><th class="text-right px-3 py-2">Edit</th></tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr class="border-t {{ 'bg-green-50' if r.at_target else '' }}">
+        <td class="px-3 py-2 font-mono font-semibold">{{ r.symbol }}<span class="block text-[10px] text-slate-400 font-sans">{{ r.note }}{% if r.added_at %} · {{ r.added_at }}{% endif %}</span></td>
+        <td class="px-3 py-2 text-right">{{ r.target_price }}</td>
+        <td class="px-3 py-2 text-right {{ '' if r.cmp is not none else 'text-slate-400' }}">{{ r.cmp if r.cmp is not none else '—' }}</td>
+        <td class="px-3 py-2 text-right {{ 'text-green-700' if (r.dist_pct is not none and r.dist_pct <= 0) else 'text-slate-500' }}">{% if r.dist_pct is not none %}{{ r.dist_pct }}%{% else %}—{% endif %}</td>
+        <td class="px-3 py-2 text-right text-xs whitespace-nowrap">
+          {% if r.buy_amount %}
+            {% if r.at_target and r.suggested_qty %}<span class="text-green-700 font-semibold">→ {{ r.suggested_qty }} sh (₹{{ '%.0f'|format(r.buy_value) }})</span>
+            {% elif r.suggested_qty %}<span class="text-slate-500">~{{ r.suggested_qty }} sh · ₹{{ r.buy_amount|int }}</span>
+            {% else %}<span class="text-slate-400">₹{{ r.buy_amount|int }}</span>{% endif %}
+          {% else %}<span class="text-slate-300">—</span>{% endif %}
+        </td>
+        <td class="px-3 py-2 text-center">
+          {% if r.at_target %}<span class="px-1.5 py-0.5 rounded bg-green-600 text-white text-xs font-semibold">PRICE REACHED</span>
+          {% elif r.cmp is not none %}<span class="text-slate-400 text-xs">waiting</span>
+          {% else %}<span class="text-slate-300 text-xs">no price</span>{% endif %}
+        </td>
+        <td class="px-3 py-2 text-right">
+          <details>
+            <summary class="cursor-pointer text-slate-500 text-xs">edit</summary>
+            <form method="post" action="/watchlist/update/{{ r.id }}" class="flex flex-wrap gap-1 mt-2 justify-end">
+              <input name="target_price" type="number" step="0.01" min="0.01" value="{{ r.target_price }}" class="border rounded px-1 py-0.5 w-20 text-right" title="your price ₹">
+              <input name="buy_amount" type="number" step="1" min="0" value="{{ r.buy_amount or '' }}" placeholder="amount ₹" class="border rounded px-1 py-0.5 w-16 text-right" title="amount ₹">
+              <input name="note" value="{{ r.note }}" class="border rounded px-1 py-0.5 w-20" title="note">
+              <button class="px-2 py-0.5 rounded bg-slate-800 text-white text-xs">Save</button>
+            </form>
+            <form method="post" action="/watchlist/delete/{{ r.id }}" class="mt-1 text-right" onsubmit="return confirm('Remove {{ r.symbol }} from watchlist?');">
+              <button class="px-2 py-0.5 rounded bg-red-600 text-white text-xs">Remove</button>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="text-xs text-slate-400 mt-3">"PRICE REACHED" means the last price is at or below the price you set. It says nothing about what happens next: in our own test, waiting for a dip did no better than random days (docs/DIP_HOLD_GENERALIZATION.md). The app only shows this; every decision and every order is yours. Refresh prices to update.</p>
+{% endif %}
+{% endblock %}

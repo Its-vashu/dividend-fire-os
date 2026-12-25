@@ -1,0 +1,34 @@
+# Optional LOCAL containerized run of the dashboard. Mirrors the Dockerfile's
+# contract: the image holds CODE ONLY (.dockerignore keeps holdings.json,
+# outputs/, secrets and *.db out of every image layer); private data is
+# bind-mounted at runtime below and never leaves the machine.
+# The usual way to run the dashboard is `uvicorn app.main:app --port 8001`.
+#
+# Usage:
+#   docker compose up --build              -> http://localhost:8001
+#   AUTH_ENABLED=false docker compose up   -> headless/testing ONLY
+
+services:
+  app:
+    build: .
+    ports:
+      - "8001:8001"
+    environment:
+      # Fail-safe default ON (see app/config.py): only the explicit disable
+      # words ("false"/"0"/"no"/"off") turn the login gate off.
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+    volumes:
+      # Private portfolio data — mounted, never baked into the image.
+      # holdings.json is edited live via the /portfolio page: mount read-write.
+      - ./holdings.json:/app/holdings.json
+      # Engine reports/artifacts persist across container restarts.
+      - ./outputs:/app/outputs
+      # OPTIONAL mounts — uncomment as needed. NOTE: bind-mounting a file that
+      # does not exist on the host makes Docker create an empty DIRECTORY in
+      # its place, so only uncomment once the host file exists.
+      #   Older holdings file, read only as a fallback:
+      # - ./portfolio_config.json:/app/portfolio_config.json
+      #   Persist the login password (created on first "set password") across
+      #   container restarts:
+      # - ./.app_secrets.json:/app/.app_secrets.json
+    restart: unless-stopped

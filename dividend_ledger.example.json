@@ -1,0 +1,19 @@
+{
+  "updated_at": "2026-01-01T09:00:00",
+  "entries": [
+    {
+      "id": 2,
+      "symbol": "RECLTD",
+      "pay_date": "2025-12-10",
+      "rs_received": 45.0,
+      "note": "example: interim dividend"
+    },
+    {
+      "id": 1,
+      "symbol": "ITC",
+      "pay_date": "2025-11-20",
+      "rs_received": 62.5,
+      "note": "example: final dividend FY25"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Alerts — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">Telegram Alerts Log</h1>
+
+{% if not alerts %}
+  <div class="bg-slate-50 border rounded p-4 text-sm text-slate-500">No alerts yet.</div>
+{% else %}
+  <ul class="space-y-2">
+    {% for a in alerts %}
+      <li class="bg-white border rounded p-3">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <span>{{ a.created_at | ist('%d-%b %H:%M') }} IST</span>
+          <span class="px-2 py-0.5 rounded
+            {% if a.level == 'GREEN' %}bg-green-100 text-green-700
+            {% elif a.level == 'YELLOW' %}bg-yellow-100 text-yellow-700
+            {% elif a.level == 'RED' %}bg-red-100 text-red-700
+            {% else %}bg-slate-100 text-slate-700{% endif %}">{{ a.level }}</span>
+        </div>
+        <div class="font-semibold mt-1">{{ a.title }}</div>
+        <div class="text-sm text-slate-600 whitespace-pre-wrap">{{ a.body }}</div>
+        {% if not a.delivered %}
+          <div class="text-xs text-red-600 mt-1">Not delivered: {{ a.delivery_error or 'unknown error' }}</div>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}
+{% endblock %}

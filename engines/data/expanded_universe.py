@@ -1,0 +1,74 @@
+"""
+EXPANDED UNIVERSE - Fixes Known Issue #6
+Built: 25 May 2026
+
+Expand from 35 stocks to 200+ for better sample sizes.
+Includes Nifty 50 + Nifty Next 50 + Nifty Midcap 100 + key small caps.
+"""
+
+NIFTY_50 = [
+    'RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK', 'HINDUNILVR',
+    'ITC', 'SBIN', 'BHARTIARTL', 'KOTAKBANK', 'LT', 'AXISBANK',
+    'BAJFINANCE', 'ASIANPAINT', 'MARUTI', 'HCLTECH', 'WIPRO', 'SUNPHARMA',
+    'NESTLEIND', 'TITAN', 'ULTRACEMCO', 'NTPC', 'POWERGRID', 'TATASTEEL',
+    'JSWSTEEL', 'COALINDIA', 'ONGC', 'IOC', 'BPCL', 'TECHM',
+    'M&M', 'BAJAJFINSV', 'GRASIM', 'HINDALCO', 'INDUSINDBK', 'TATAMOTORS',
+    'EICHERMOT', 'CIPLA', 'DRREDDY', 'DIVISLAB', 'BRITANNIA', 'HEROMOTOCO',
+    'SHRIRAMFIN', 'BAJAJ-AUTO', 'TRENT', 'ADANIENT', 'ADANIPORTS', 'TATACONSUM',
+    'JIOFIN', 'BEL'
+]
+
+NIFTY_NEXT_50 = [
+    'ABB', 'ADANIGREEN', 'AMBUJACEM', 'ATGL', 'BAJAJHLDNG', 'BANKBARODA',
+    'BERGEPAINT', 'BOSCHLTD', 'CGPOWER', 'CHOLAFIN', 'COLPAL', 'DABUR',
+    'DLF', 'DMART', 'GAIL', 'GODREJCP', 'HAL', 'HAVELLS', 'HDFCAMC',
+    'HDFCLIFE', 'ICICIGI', 'ICICIPRULI', 'INDIGO', 'INDUSTOWER', 'IRCTC',
+    'JINDALSTEL', 'JSWENERGY', 'LICI', 'LODHA', 'MANKIND', 'MARICO',
+    'NAUKRI', 'NHPC', 'PFC', 'PIDILITIND', 'PIIND', 'POLYCAB', 'RECLTD',
+    'SBILIFE', 'SHREECEM', 'SIEMENS', 'SRF', 'TATAPOWER', 'TORNTPHARM',
+    'TORNTPOWER', 'TVSMOTOR', 'UNITDSPR', 'VBL', 'VEDL', 'ETERNAL'
+]
+
+MIDCAP_KEY = [
+    'AUBANK', 'ABCAPITAL', 'ACC', 'ALKEM', 'ASHOKLEY', 'ASTRAL',
+    'AUROPHARMA', 'BALKRISIND', 'BANDHANBNK', 'BHARATFORG', 'BHEL',
+    'BIOCON', 'CHAMBLFERT', 'COFORGE', 'CONCOR', 'COROMANDEL', 'CUMMINSIND',
+    'DELHIVERY', 'DEEPAKNTR', 'DIXON', 'ESCORTS', 'EXIDEIND', 'FEDERALBNK',
+    'FORTIS', 'GLENMARK', 'GMRAIRPORT', 'GODREJPROP', 'GUJGASLTD', 'HINDPETRO',
+    'HONAUT', 'IDFCFIRSTB', 'INDHOTEL', 'IPCALAB', 'IRB', 'KEI',
+    'LTF', 'LICHSGFIN', 'LUPIN', 'M&MFIN', 'MAXHEALTH', 'MFSL', 'MOTHERSON',
+    'MPHASIS', 'MRF', 'NAM-INDIA', 'NMDC', 'OBEROIRLTY', 'OFSS', 'OIL',
+    'PAGEIND', 'PERSISTENT', 'PETRONET', 'PHOENIXLTD', 'POLICYBZR', 'POONAWALLA',
+    'PRESTIGE', 'PVRINOX', 'RVNL', 'SAIL', 'SHRIRAMFIN', 'SOLARINDS',
+    'SUNTV', 'SUPREMEIND', 'SUZLON', 'SYNGENE', 'TATACHEM', 'TATACOMM',
+    'TATAELXSI', 'THERMAX', 'UBL', 'VOLTAS', 'YESBANK', 'ZEEL'
+]
+
+SMALLCAP_KEY = [
+    'BDL', 'COCHINSHIP', 'MAZDOCK', 'GRSE', 'HINDCOPPER', 'HINDZINC',
+    'NATIONALUM', 'NBCC', 'IRCON', 'RAILTEL', 'IRFC', 'JKCEMENT',
+    'KAJARIACER', 'KPITTECH', 'KEI', 'CYIENT', 'LTTS', 'TATACOMM'
+]
+
+
+def get_universe(tier='ALL'):
+    """Get stock universe by tier"""
+    if tier == 'NIFTY50':
+        return NIFTY_50
+    elif tier == 'NIFTY100':
+        return NIFTY_50 + NIFTY_NEXT_50
+    elif tier == 'MIDCAP':
+        return MIDCAP_KEY
+    elif tier == 'SMALLCAP':
+        return SMALLCAP_KEY
+    elif tier == 'ALL':
+        # Dedupe
+        return list(dict.fromkeys(NIFTY_50 + NIFTY_NEXT_50 + MIDCAP_KEY + SMALLCAP_KEY))
+    else:
+        return NIFTY_50
+
+
+if __name__ == "__main__":
+    for tier in ['NIFTY50', 'NIFTY100', 'MIDCAP', 'SMALLCAP', 'ALL']:
+        univ = get_universe(tier)
+        print(f"{tier}: {len(univ)} stocks")

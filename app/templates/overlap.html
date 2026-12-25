@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Look-through overlap — is your diversification real?{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">🔎 Look-through Overlap <span class="text-sm font-normal text-slate-500">— structure only, no verdict</span></h1>
+
+{% if not data %}
+  <div class="bg-slate-50 border border-slate-200 rounded p-4 text-sm text-slate-600">
+    Not generated yet. Run <code class="bg-slate-100 px-1 rounded">python -m engines.analysis.lookthrough_overlap</code> (monthly, ~1 min).
+  </div>
+{% else %}
+
+{% if data.is_stale %}
+<div class="bg-amber-50 border border-amber-300 rounded-lg p-3 mb-3 text-sm text-amber-900">
+  ⚠️ <b>This is out of date</b> — generated {{ data.stale_generated }}{% if data.stale_age_days is not none %} ({{ data.stale_age_days }} days ago){% endif %}.
+  It is a monthly engine; re-run <code class="bg-amber-100 px-1 rounded">python -m engines.analysis.lookthrough_overlap</code>
+  before reading anything below as current.
+</div>
+{% endif %}
+
+<div class="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4 text-sm text-slate-700">
+  {{ data.framing }}
+</div>
+
+{# ============================================================ SECTION: REAL ============ #}
+<section id="real-findings" class="border-2 border-slate-300 rounded-lg p-3 mb-5 bg-white">
+  <div class="flex items-center gap-2 mb-2">
+    <span class="text-[11px] font-bold uppercase tracking-wide bg-slate-800 text-white px-2 py-0.5 rounded">Real</span>
+    <span class="text-xs text-slate-500">official data — same-category concentration, an index fund's own constituents, NSE tier membership</span>
+  </div>
+
+  {# ---- category concentration ---- #}
+  <h2 class="text-lg font-semibold mb-1">Fund sleeve by category</h2>
+  <p class="text-xs text-slate-500 mb-2">Total MF sleeve: <b>₹{{ '{:,.2f}'.format(data.category_concentration.total_mf_value) }}</b>{% if data.basis.mf_value_is_floor %} <span class="text-amber-700">(floor — {{ data.basis.mf_unknown_funds | join(', ') }} could not be valued)</span>{% endif %}</p>
+  <div class="overflow-x-auto border rounded-lg mb-3">
+    <table class="w-full text-sm bg-white">
+      <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+        <th class="text-left px-3 py-2">Category</th>
+        <th class="text-right px-3 py-2">Value</th>
+        <th class="text-right px-3 py-2">% of MF sleeve</th>
+        <th class="text-left px-3 py-2">Funds</th></tr></thead>
+      <tbody>
+        {% for c in data.category_concentration.by_category %}
+        <tr class="border-t{% if c.is_multi_fund %} bg-slate-50{% endif %}">
+          <td class="px-3 py-2 font-medium">{{ c.category_label }}
+            {% if c.is_multi_fund %}<span class="ml-1 text-[10px] font-semibold uppercase text-slate-600 bg-slate-200 px-1.5 py-0.5 rounded">{{ c.fund_count }} funds, one category</span>{% endif %}
+          </td>
+          <td class="px-3 py-2 text-right">₹{{ '{:,.2f}'.format(c.total_value) }}</td>
+          <td class="px-3 py-2 text-right">{{ c.pct_of_mf_sleeve }}%</td>
+          <td class="px-3 py-2 text-xs text-slate-600">
+            {% for f in c.funds %}{{ f.name }} (₹{{ '{:,.0f}'.format(f.value) }}, {{ f.value_source }}){% if not loop.last %}, {% endif %}{% endfor %}
+          </td>
+        </tr>
+        {% if c.concentration_note %}
+        <tr class="border-t-0"><td colspan="4" class="px-3 pb-2 text-[11px] text-slate-500">{{ c.concentration_note }}</td></tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {# ---- index-fund overlap ---- #}
+  <h2 class="text-lg font-semibold mb-1">Index fund vs your direct stocks</h2>
+  {% if data.index_fund_overlap %}
+    {% for i in data.index_fund_overlap %}
+    <div class="border rounded-lg p-3 mb-2 text-sm">
+      {% if i.status == 'UNKNOWN' %}
+        <b>{{ i.fund_key }}</b> — <span class="text-slate-500">UNKNOWN ({{ i.reason }})</span>
+      {% else %}
+        <b>{{ i.fund_key }}</b> tracks <b>{{ i.index_name }}</b>: <b>{{ i.overlap_count }}</b> of your direct stocks are also in this index (₹{{ '{:,.2f}'.format(i.overlap_value) }}).
+        <div class="text-xs text-slate-600 mt-1">{{ i.overlapping_symbols | join(', ') }}</div>
+        <div class="text-[11px] text-slate-400 mt-1">{{ i.note }}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-sm text-slate-500 mb-3">No index fund held, or its constituents were unavailable.</p>
+  {% endif %}
+
+  {# ---- direct-equity tier exposure ---- #}
+  <h2 class="text-lg font-semibold mb-1">Direct stocks by official NSE tier</h2>
+  {% if data.direct_equity_tier_exposure.status == 'UNKNOWN' %}
+    <p class="text-sm text-slate-500 mb-2">UNKNOWN — {{ data.direct_equity_tier_exposure.reason }}</p>
+  {% else %}
+  <div class="overflow-x-auto border rounded-lg mb-1">
+    <table class="w-full text-sm bg-white">
+      <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+        <th class="text-left px-3 py-2">Tier</th>
+        <th class="text-right px-3 py-2">Value</th>
+        <th class="text-right px-3 py-2">% of direct equity</th>
+        <th class="text-left px-3 py-2">Stocks</th></tr></thead>
+      <tbody>
+        {% for t in data.direct_equity_tier_exposure.by_tier %}
+        <tr class="border-t">
+          <td class="px-3 py-2 font-medium">{{ t.tier }}</td>
+          <td class="px-3 py-2 text-right">₹{{ '{:,.2f}'.format(t.value) }}</td>
+          <td class="px-3 py-2 text-right">{{ t.pct_of_direct_equity }}%</td>
+          <td class="px-3 py-2 text-xs text-slate-600">{{ t.symbols | join(', ') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if data.direct_equity_tier_exposure.unclassified %}
+  <p class="text-[11px] text-slate-400 mb-3">Unclassified (not in any of the six official NSE lists checked): {{ data.direct_equity_tier_exposure.unclassified | join(', ') }}</p>
+  {% endif %}
+  {% endif %}
+</section>
+
+{# ============================================================ SECTION: PROXY =========== #}
+<section id="proxy-findings" class="border-2 border-amber-300 rounded-lg p-3 mb-5 bg-amber-50/40">
+  <div class="flex items-center gap-2 mb-2">
+    <span class="text-[11px] font-bold uppercase tracking-wide bg-amber-700 text-white px-2 py-0.5 rounded">Proxy — not a holdings measurement</span>
+    <span class="text-xs text-amber-800">NAV return correlation between funds in the same category</span>
+  </div>
+  <h2 class="text-lg font-semibold mb-1">Fund-pair correlation</h2>
+  {% if data.fund_pair_correlation %}
+    {% for p in data.fund_pair_correlation %}
+    <div class="border border-amber-200 rounded-lg p-3 mb-2 text-sm bg-white">
+      <div><b>{{ p.fund_a_name }}</b> vs <b>{{ p.fund_b_name }}</b> <span class="text-xs text-slate-500">[{{ p.category }}]</span></div>
+      {% if p.correlation is none %}
+        <div class="text-slate-500 text-xs mt-1">n/a — {{ p.reason }}</div>
+      {% else %}
+        <div class="mt-1">r = <b>{{ '%+.2f' | format(p.correlation) }}</b> (R² = {{ p.r_squared }}, {{ p.data_points }} sessions, {{ p.start_date }} → {{ p.end_date }})</div>
+      {% endif %}
+      <div class="text-[11px] text-amber-800 mt-2 border-t border-amber-100 pt-2">{{ p.proxy_label }}</div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="text-sm text-slate-500">No same-category fund pair with enough shared NAV history to correlate.</p>
+  {% endif %}
+</section>
+
+<details class="text-[11px] text-slate-500 mb-2">
+  <summary class="cursor-pointer text-slate-600">Data gaps and known limitations</summary>
+  {% if data.data_gaps %}
+  <ul class="mt-2 list-disc ml-4">{% for g in data.data_gaps %}<li>{{ g }}</li>{% endfor %}</ul>
+  {% endif %}
+  <ul class="mt-2 list-disc ml-4">{% for l in data.known_limitations or [] %}<li>{{ l }}</li>{% endfor %}</ul>
+  <p class="mt-2">Sources: {{ data.basis.mf_source }}; {{ data.basis.direct_equity_source }}{% if data.basis.direct_equity_source_generated %} (as of {{ data.basis.direct_equity_source_generated }}){% endif %}; {{ data.basis.nav_history_source }}; {{ data.basis.index_constituent_source }}.</p>
+</details>
+
+{% endif %}
+{% endblock %}

@@ -1,0 +1,29 @@
+{
+  "rbi_mpc_decision_dates": [
+    "2026-04-08",
+    "2026-06-05",
+    "2026-08-05",
+    "2026-10-07",
+    "2026-12-04",
+    "2027-02-05"
+  ],
+  "fomc_decision_dates": [
+    "2026-01-28",
+    "2026-03-18",
+    "2026-04-29",
+    "2026-06-17",
+    "2026-07-29",
+    "2026-09-16",
+    "2026-10-28",
+    "2026-12-09"
+  ],
+  "nse_monthly_expiry": {
+    "weekday": 1,
+    "weekday_name": "Tuesday",
+    "rule": "last Tuesday of the month; if holiday, previous trading day",
+    "source_note": "NSE moved ALL F&O expiries (incl. monthly stock+index) from Thursday to Tuesday effective 1-Sep-2025 under SEBI expiry-day rationalization (BSE took Thursday). Verified 12-Jun-2026 via https://www.sahi.com/blogs/nse-vs-bse-expiry-shake-up-what-traders + https://www.venturasecurities.com/blog/changes-in-expiry-nse-and-bse/ + https://www.icicidirect.com/futures-and-options/articles/revised-expiry-days-for-nse-futures-and-options",
+    "last_verified": "2026-06-12"
+  },
+  "source_note": "RBI MPC FY27 decision days = last day of each 3-day meeting, per RBI calendar announced 23-Mar-2026 under Sec 45ZI RBI Act. Confirmed by two independent sources quoting RBI: https://upstox.com/news/market-news/latest-updates/rbi-releases-mpc-calendar-for-fy-27-check-next-monetary-policy-date-and-full-schedule/article-191134/ and https://www.angelone.in/news/economy/rbi-releases-mpc-meeting-calendar-for-fy27-what-you-need-to-know (both list Apr 6-8, Jun 3-5, Aug 3-5, Oct 5-7, Dec 2-4 2026 and Feb 3-5 2027). FY26 meetings before Apr-2026 are in the past and intentionally omitted. FOMC 2026 decision days = second day of each two-day meeting, per https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm (official meeting pages fomcpressconf20260128 / fomcpresconf20260318 / fomcpresconf20260429 confirm Jan 27-28, Mar 17-18, Apr 28-29; tentative schedule press release monetary20240809a covers Jun 16-17, Jul 28-29, Sep 15-16, Oct 27-28, Dec 8-9). NOTE: FOMC decision lands ~2:00 PM ET = ~11:30 PM IST, so the Indian market reaction is on the NEXT IST trading session.",
+  "last_verified": "2026-06-12"
+}

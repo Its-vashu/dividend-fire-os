@@ -1,0 +1,18 @@
+Schema management
+-----------------
+Boot still calls app.db.init_db() (idempotent create_all) — nothing regresses.
+A versioned Alembic baseline now exists: alembic/versions/01bb8a937f75_initial_schema.py
+(down_revision=None; verified schema-identical to create_all by
+engines/testing/test_migrations.py).
+
+Existing DB (created by init_db() before the baseline) — stamp it, don't re-upgrade:
+  alembic stamp 01bb8a937f75
+Fresh install:
+  alembic upgrade head
+
+Add a future schema change (edit app/db.py models, then):
+  alembic revision --autogenerate -m "describe change"
+  # review the generated file, then:
+  alembic upgrade head
+The drift guard (test_migrations.py) fails CI if models change without a matching
+migration, so the two never silently diverge.

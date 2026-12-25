@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Net Worth — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">💰 Net Worth <span class="text-sm font-normal text-slate-500">— the whole corpus, one number</span></h1>
+<p class="text-sm text-slate-500 mb-4">Shares, mutual funds and US stocks added up in one place; /goal and /income use the same total. Fund NAVs come from AMFI, share prices from the price cache.</p>
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">
+    <b>Net worth has not been generated yet.</b> It adds up shares, mutual funds and US stocks; a source may have failed to load.
+    Reconcile holdings on <a href="/portfolio" class="text-blue-700 underline">/portfolio</a>, then run <code>python shared/networth.py</code>.
+  </div>
+{% else %}
+{% set b = data.breakdown %}
+<div class="bg-slate-900 text-white rounded-xl p-5 mb-4">
+  <div class="text-xs text-slate-300">Total net worth</div>
+  <div class="text-4xl font-bold">₹{{ '{:,.0f}'.format(data.total) }}</div>
+  <div class="text-[11px] text-slate-400 mt-1">{{ data.generated }} · {{ b.equity.priced }}/{{ b.equity.holdings }} stocks live-priced</div>
+</div>
+
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-xs text-slate-500">Equity (stocks)</div>
+    <div class="text-xl font-bold">₹{{ '{:,.0f}'.format(b.equity.value) }}</div>
+    <div class="text-xs text-slate-400">{{ b.equity.pct }}% · {{ b.equity.holdings }} holdings</div>
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-xs text-slate-500">Mutual funds</div>
+    <div class="text-xl font-bold text-green-700">₹{{ '{:,.0f}'.format(b.mutual_funds.value) }}</div>
+    <div class="text-xs text-slate-400">{{ b.mutual_funds.pct }}% · {{ b.mutual_funds.count }} funds (live NAV)</div>
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-xs text-slate-500">US stocks</div>
+    <div class="text-xl font-bold">₹{{ '{:,.0f}'.format(b.us_stocks.value) }}</div>
+    <div class="text-xs text-slate-400">{{ b.us_stocks.pct }}% · live USDINR</div>
+  </div>
+</div>
+
+<!-- allocation bar -->
+<div class="mb-4">
+  <div class="flex h-4 rounded-lg overflow-hidden border">
+    <div class="bg-slate-700"  style="width: {{ b.equity.pct }}%" title="Equity {{ b.equity.pct }}%"></div>
+    <div class="bg-green-600"   style="width: {{ b.mutual_funds.pct }}%" title="MF {{ b.mutual_funds.pct }}%"></div>
+    <div class="bg-blue-400"    style="width: {{ b.us_stocks.pct }}%" title="US {{ b.us_stocks.pct }}%"></div>
+  </div>
+  <div class="flex gap-4 text-[11px] text-slate-500 mt-1">
+    <span>⬛ Equity {{ b.equity.pct }}%</span>
+    <span class="text-green-700">🟩 MF {{ b.mutual_funds.pct }}%</span>
+    <span class="text-blue-500">🟦 US {{ b.us_stocks.pct }}%</span>
+  </div>
+</div>
+
+<div class="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-900">
+  ℹ️ MF + US holdings can be <a href="/portfolio" class="underline">edited on /portfolio</a> (units/NAV/plan). The <b>Direct vs Regular</b> expense-leak check for MF plans lives on /funds (Regular = a hidden ~1%/yr cut). Equity stocks are on /portfolio.
+</div>
+{% endif %}
+{% endblock %}

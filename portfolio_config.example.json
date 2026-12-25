@@ -1,0 +1,74 @@
+{
+  "user": "Demo Owner",
+  "last_updated": "2026-01-01",
+  "data_source": "EXAMPLE DATA - not real; rename to portfolio_config.json and replace with your own",
+
+  "TOTAL_PORTFOLIO_SUMMARY": {
+    "total_invested": 25000,
+    "total_current_value": 29050,
+    "total_profit": 4050,
+    "total_returns_pct": 16.2,
+    "_breakdown": {
+      "paytm_stocks_invested": 6000,
+      "paytm_stocks_current": 6400,
+      "groww_stocks_invested": 5500,
+      "groww_stocks_current": 6050,
+      "mutual_funds_invested": 8000,
+      "mutual_funds_current": 10000,
+      "dhan_invested": 1500,
+      "dhan_current": 1600,
+      "us_stocks_invested": 4000,
+      "us_stocks_current": 5000
+    }
+  },
+
+  "paytm_stocks_EXAMPLE": {
+    "_total_invested": 6000.0,
+    "_total_value": 6400.0,
+    "_returns": 400.0,
+    "_returns_pct": 6.67,
+    "_available_cash": 100.0,
+
+    "ITC": {"qty": 10, "buy_avg": 400.0, "cmp": 420.0, "value": 4200.0, "pnl": 200.0, "pnl_pct": 5.0, "category": "KEEP_DIV_ANCHOR", "broker": "Paytm"},
+    "COALINDIA": {"qty": 5, "buy_avg": 400.0, "cmp": 440.0, "value": 2200.0, "pnl": 200.0, "pnl_pct": 10.0, "category": "KEEP_GTT_500", "broker": "Paytm"}
+  },
+
+  "groww_stocks_EXAMPLE": {
+    "_total_invested": 5500.0,
+    "_total_value": 6050.0,
+    "_returns": 550.0,
+    "_returns_pct": 10.0,
+    "_cash_balance": 50.0,
+
+    "RECLTD": {"qty": 10, "buy_avg": 350.0, "cmp": 385.0, "value": 3850.0, "pnl": 350.0, "pnl_pct": 10.0, "category": "HOLD_DIVIDEND", "broker": "Groww"},
+    "POWERGRID": {"qty": 8, "buy_avg": 250.0, "cmp": 275.0, "value": 2200.0, "pnl": 200.0, "pnl_pct": 10.0, "category": "KEEP_DIV_4PCT", "broker": "Groww"}
+  },
+
+  "mutual_funds_EXAMPLE": {
+    "_total_invested": 8000,
+    "_total_value": 10000,
+    "_total_profit": 2000,
+    "_total_returns_pct": 25.0,
+    "_active_sips_monthly": 5000,
+
+    "DEMO_FLEXICAP": {"units": 100.0, "nav": 50.0, "invested": 4000, "value": 5000, "returns_pct": 25.0, "sip_active": true, "sip_amount": 2500, "category": "CORE_SIP"},
+    "DEMO_MIDCAP": {"units": 40.0, "nav": 125.0, "invested": 4000, "value": 5000, "returns_pct": 25.0, "sip_active": true, "sip_amount": 2500, "category": "CORE_SIP"}
+  },
+
+  "dhan_stocks": {
+    "ONGC": {"qty": 6, "buy_avg": 250.0, "category": "HOLD_ENERGY", "broker": "Dhan"}
+  },
+
+  "us_stocks_indmoney": {
+    "_total_estimated": 5000,
+    "_note": "Demo lump-sum estimate in INR"
+  },
+
+  "active_gtts_count": 2,
+
+  "macro_context": {
+    "note": "Demo macro snapshot - replace with your own context",
+    "rbi_repo": "6.00% (demo)",
+    "fed_cycle": "neutral (demo)"
+  }
+}

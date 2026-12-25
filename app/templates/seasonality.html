@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Seasonality — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Seasonality — best/worst months</h1>
+<p class="text-sm text-slate-500 mb-4">Historical month-by-month pattern of the Nifty 50. A real PATTERN, not a prediction — and the honest lesson is below.</p>
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">Seasonality data not available yet. Run <code>python engines/analysis/market_context.py seasonality</code> to build it.</div>
+{% else %}
+
+<!-- the honest lesson FIRST (this is the point) -->
+<div class="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 text-sm text-blue-900">
+  <div class="font-semibold mb-1">Read this before the table 👇</div>
+  <ul class="list-disc ml-5 space-y-1 text-xs">
+    <li><b>The effect is WEAK + noisy.</b> Look at "best vs worst" in each row — the spread dwarfs the average. This is mild context, <b>never</b> a trading signal.</li>
+    <li><b>NEVER skip a SIP because a month "looks weak".</b> Time-in-market beats timing — that's the proven math for a small SIP investor.</li>
+    <li><b>A weak month is not bad news for someone who invests every month</b> — the same amount gets more shares. That is arithmetic, not a reason to wait for one.</li>
+  </ul>
+</div>
+
+{% set s = data.summary %}
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">History</div><div class="text-lg font-semibold">{{ data.year_range }}</div><div class="text-[10px] text-slate-400">{{ s.n_total }} month-obs</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Avg month</div><div class="text-lg font-semibold">{{ s.overall_avg }}%</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Strongest (hist)</div><div class="text-lg font-semibold text-green-700">{{ s.best.month }} {{ s.best.avg }}%</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Weakest (hist)</div><div class="text-lg font-semibold text-blue-700">{{ s.worst.month }} {{ s.worst.avg }}%</div></div>
+</div>
+
+<div class="overflow-x-auto border rounded-lg">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs">
+      <tr><th class="text-left px-3 py-2">Month</th><th class="text-right px-3 py-2">Avg %</th><th class="text-right px-3 py-2">Median %</th><th class="text-right px-3 py-2">Win rate</th><th class="text-right px-3 py-2">Best</th><th class="text-right px-3 py-2">Worst</th><th class="text-right px-3 py-2">n (yrs)</th></tr>
+    </thead>
+    <tbody>
+      {% for r in data.rows %}
+      <tr class="border-t">
+        <td class="px-3 py-2 font-semibold">{{ r.month }}</td>
+        <td class="px-3 py-2 text-right {{ 'text-green-700' if (r.avg is not none and r.avg > 0) else ('text-red-700' if (r.avg is not none and r.avg < 0) else '') }}">{{ r.avg if r.avg is not none else '—' }}</td>
+        <td class="px-3 py-2 text-right">{{ r.median if r.median is not none else '—' }}</td>
+        <td class="px-3 py-2 text-right">{{ r.win_rate ~ '%' if r.win_rate is not none else '—' }}</td>
+        <td class="px-3 py-2 text-right text-green-600 text-xs">{{ r.best if r.best is not none else '—' }}</td>
+        <td class="px-3 py-2 text-right text-red-600 text-xs">{{ r.worst if r.worst is not none else '—' }}</td>
+        <td class="px-3 py-2 text-right text-slate-400 text-xs">{{ r.n }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="text-xs text-slate-400 mt-3">Source: Nifty 50 monthly closes (yfinance), {{ data.year_range }}. Every row carries its sample size n. Past seasonality does NOT guarantee the future. Paper-only research view.</p>
+{% endif %}
+{% endblock %}

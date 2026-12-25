@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Deep-Verify — {{ data.symbol if data else '' }}{% endblock %}
+{% block content %}
+<a href="/opportunities" class="text-xs text-blue-700 underline">← Opportunities</a>
+<h1 class="text-2xl font-bold mt-1 mb-1">🔎 Deep-Verify: <span class="font-mono">{{ data.symbol }}</span></h1>
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">No data.</div>
+{% elif data.error %}
+  <div class="bg-red-50 border border-red-200 rounded p-4 text-sm text-red-700">{{ data.error }}</div>
+{% else %}
+
+{% set vcolor = {'CLEAN_LEAD':'green','ADD_SMALL':'amber','WAIT':'slate','AVOID':'red'} %}
+{% set c = vcolor.get(data.verdict, 'slate') %}
+<p class="text-xs text-slate-500 mb-3">Multi-source cross-check (NSE + news + fundamentals + split + downside) · live {{ data.generated }} IST · <b>the daily list is a SCREEN; this is its deep verification</b></p>
+
+<div class="flex flex-wrap items-center gap-2 mb-4">
+  <span class="px-3 py-1.5 rounded-lg bg-{{ c }}-100 text-{{ c }}-800 font-bold text-lg">{{ data.verdict|shown }}</span>
+  <span class="px-2 py-1 rounded bg-slate-800 text-white text-xs">CMP ₹{{ data.cmp }}</span>
+  <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 text-xs">{% if data.validated_setup %}★ above{% else %}below or far above{% endif %} the 200-day average</span>
+  {% if data.falling_knife %}<span class="px-2 py-1 rounded bg-red-100 text-red-700 text-xs">falling knife</span>{% endif %}
+  <span class="px-2 py-1 rounded bg-slate-100 text-slate-600 text-xs">₹{{ data.fund }} ÷ price = {{ data.qty_for_fund }} sh (~₹{{ '{:,.0f}'.format(data.cost_for_fund) }})</span>
+</div>
+
+<div class="bg-slate-50 border rounded p-3 mb-4 text-sm">
+  <b>What the checks found:</b>
+  <ul class="list-disc ml-5 mt-1 space-y-0.5">{% for w in data.why %}<li>{{ w }}</li>{% endfor %}</ul>
+</div>
+
+<!-- LAZY chart: local-first (Rule #10). TradingView only loads when the user clicks,
+     so by default no symbol is shipped off-device and there's no empty box offline.
+     Our own RSI/200-DMA/52W technicals below work without any network. -->
+<h2 class="font-semibold text-sm mb-1">📈 Chart + technicals</h2>
+<div class="border rounded-lg overflow-hidden mb-2 bg-white p-2">
+  <button id="tvbtn_{{ data.symbol }}" type="button"
+    onclick="(function(){var b=document.getElementById('tvbtn_{{ data.symbol }}');var c=document.getElementById('tv_chart_{{ data.symbol }}');b.style.display='none';c.style.height='420px';var s=document.createElement('script');s.src='https://s3.tradingview.com/tv.js';s.onload=function(){new TradingView.widget({autosize:true,symbol:'NSE:{{ data.symbol }}',interval:'D',timezone:'Asia/Kolkata',theme:'light',style:'1',locale:'in',hide_side_toolbar:false,allow_symbol_change:true,studies:['STD;EMA','STD;RSI'],container_id:'tv_chart_{{ data.symbol }}'});};document.body.appendChild(s);})()"
+    class="px-3 py-1.5 rounded bg-slate-800 text-white text-xs hover:bg-slate-700">📈 Show interactive chart</button>
+  <div id="tv_chart_{{ data.symbol }}"></div>
+  <p class="text-[11px] text-slate-400 mt-1">Local-first: the chart only loads when you click (the symbol is then sent to external TradingView). The technicals below work without any internet.</p>
+</div>
+<div class="flex flex-wrap items-center gap-2 text-xs mb-1">
+  {% if data.rsi and data.rsi.rsi is not none %}<span class="px-2 py-1 rounded bg-slate-100">RSI-14: <b>{{ data.rsi.rsi }}</b> ({{ data.rsi.zone }})</span>{% endif %}
+  {% if data.downside %}<span class="px-2 py-1 rounded bg-slate-100">200-DMA ₹{{ data.downside.ma200 }} ({{ data.downside.dist_to_200ma_pct }}%)</span>
+  <span class="px-2 py-1 rounded bg-slate-100">52W-low ₹{{ data.downside.low_52w }}</span>
+  <span class="px-2 py-1 rounded bg-slate-100">60d swing-low ₹{{ data.downside.swing_low_60d }}</span>{% endif %}
+</div>
+{% if data.rsi and data.rsi.note %}<p class="text-[11px] text-slate-400 mb-1">{{ data.rsi.note }}</p>{% endif %}
+{% if data.references %}<p class="text-[11px] text-slate-400 mb-4">Larger chart/screeners (optional; everything above works without leaving the app):
+  <a class="text-blue-700 underline" href="{{ data.references.tradingview }}" target="_blank" rel="noopener">TradingView</a> ·
+  <a class="text-blue-700 underline" href="{{ data.references.chartink }}" target="_blank" rel="noopener">Chartink</a> ·
+  <a class="text-blue-700 underline" href="{{ data.references.screener }}" target="_blank" rel="noopener">Screener</a> ·
+  <a class="text-blue-700 underline" href="{{ data.references.nse }}" target="_blank" rel="noopener">NSE</a></p>{% endif %}
+
+<!-- PRICE cross-check (multi-source verification) -->
+<h2 class="font-semibold text-sm mb-1">① Price cross-check (2 independent sources)</h2>
+<div class="border rounded p-3 mb-4 text-sm">
+  <span class="px-2 py-0.5 rounded text-xs {{ 'bg-green-100 text-green-800' if data.price.agree else 'bg-amber-100 text-amber-800' }}">{{ data.price.label }} · {{ data.price.confidence }}</span>
+  <p class="mt-1 text-slate-600">{{ data.price.note }}</p>
+</div>
+
+<!-- NEWS -->
+<h2 class="font-semibold text-sm mb-1">② News scan (catastrophic + sector headwinds — what the SCREEN can't see)</h2>
+<div class="border rounded p-3 mb-4 text-sm">
+  <span class="px-2 py-0.5 rounded text-xs bg-slate-100 text-slate-700">{{ data.news.sentiment }} (score {{ data.news.score }}, {{ data.news.news_count }} items)</span>
+  {% if data.news.catastrophic %}<span class="ml-2 px-2 py-0.5 rounded text-xs bg-red-100 text-red-700">🚨 {{ data.news.catastrophic|join(', ') }}</span>{% endif %}
+  {% if data.news.sector_headwind %}<span class="ml-2 px-2 py-0.5 rounded text-xs bg-amber-100 text-amber-800">⚠ headwind: {{ data.news.sector_headwind|join(', ') }}</span>{% endif %}
+  {% if data.news.positive_catalysts %}<span class="ml-2 px-2 py-0.5 rounded text-xs bg-green-100 text-green-800">✅ catalyst: {{ data.news.positive_catalysts|join(', ') }}</span>{% endif %}
+  {% if data.news.top_headlines %}<ul class="list-disc ml-5 mt-2 text-xs text-slate-600 space-y-0.5">{% for h in data.news.top_headlines %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}
+</div>
+
+<!-- Dividend ex-date awareness (entitlement/timing, NOT a capture edge) -->
+{% if data.dividend and data.dividend.ex_date %}
+<div class="border rounded p-3 mb-4 text-sm">
+  <b>💸 Dividend:</b> ex-date <b>{{ data.dividend.ex_date }}</b>
+  {% if data.dividend.amount %}(~₹{{ data.dividend.amount }}/sh){% endif %}
+  {% if data.dividend.status == 'upcoming' %}<span class="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-800">in {{ data.dividend.days_to }} days</span>{% endif %}
+  <p class="text-[11px] text-slate-500 mt-1">{{ data.dividend.note }}</p>
+</div>
+{% endif %}
+
+<!-- FUNDAMENTALS -->
+<h2 class="font-semibold text-sm mb-1">③ Fundamentals <span class="text-[10px] text-slate-400 font-normal">({{ data.fundamentals.label }})</span></h2>
+<div class="overflow-x-auto border rounded mb-4">
+  <table class="w-full text-sm bg-white">
+    <tbody>
+      <tr class="border-b"><td class="px-3 py-1.5 text-slate-500">P/E</td><td class="px-3 py-1.5 text-right">{{ data.fundamentals.pe if data.fundamentals.pe is not none else '—' }}</td>
+        <td class="px-3 py-1.5 text-slate-500">P/B</td><td class="px-3 py-1.5 text-right">{{ data.fundamentals.pb if data.fundamentals.pb is not none else '—' }}</td></tr>
+      <tr class="border-b"><td class="px-3 py-1.5 text-slate-500">ROE</td><td class="px-3 py-1.5 text-right">{{ data.fundamentals.roe_pct ~ '%' if data.fundamentals.roe_pct is not none else '—' }}</td>
+        <td class="px-3 py-1.5 text-slate-500">ROCE</td><td class="px-3 py-1.5 text-right">{{ data.fundamentals.roce_pct ~ '%' if data.fundamentals.roce_pct is not none else '—' }}</td></tr>
+      <tr class="border-b"><td class="px-3 py-1.5 text-slate-500">Div yield</td><td class="px-3 py-1.5 text-right">{{ data.fundamentals.div_yield_pct ~ '%' if data.fundamentals.div_yield_pct is not none else '—' }}</td>
+        <td class="px-3 py-1.5 text-slate-500">Payout</td><td class="px-3 py-1.5 text-right">{{ data.fundamentals.payout_pct ~ '%' if data.fundamentals.payout_pct is not none else '—' }}</td></tr>
+      <tr><td class="px-3 py-1.5 text-slate-500">1y return</td><td class="px-3 py-1.5 text-right">{{ data.ret_1y_pct ~ '%' if data.ret_1y_pct is not none else '—' }}</td>
+        <td class="px-3 py-1.5 text-slate-500">Book</td><td class="px-3 py-1.5 text-right">{{ '₹' ~ data.fundamentals.book_value if data.fundamentals.book_value is not none else '—' }}</td></tr>
+    </tbody>
+  </table>
+</div>
+{% if data.fundamentals.flags %}<p class="text-xs text-amber-800 mb-1">flags: {{ data.fundamentals.flags|join(' · ') }}</p>{% endif %}
+{% if data.fundamentals.cross_check %}<details class="mb-4"><summary class="text-[11px] text-blue-700 cursor-pointer">2-source cross-check (yfinance vs Screener)</summary>
+  <ul class="text-[11px] text-slate-500 list-disc ml-4 mt-1">{% for c in data.fundamentals.cross_check %}<li>{{ c }}</li>{% endfor %}</ul></details>{% endif %}
+
+<!-- SPLIT -->
+{% if data.split_check.suspect %}
+<div class="bg-red-50 border border-red-200 rounded p-3 mb-4 text-sm text-red-800">⚠ <b>Split-check:</b> {{ data.split_check.note }}</div>
+{% endif %}
+
+<!-- DOWNSIDE -->
+{% if data.downside %}
+<h2 class="font-semibold text-sm mb-1">④ Downside markers <span class="text-[10px] text-slate-400 font-normal">(NOT a bottom call — no predictions)</span></h2>
+<div class="border rounded p-3 mb-4 text-sm text-slate-700 flex flex-wrap gap-x-4 gap-y-1">
+  <span>52W-low <b>₹{{ data.downside.low_52w }}</b></span>
+  <span>vs 200MA <b>{{ data.downside.dist_to_200ma_pct }}%</b></span>
+  <span>60d swing-low <b>₹{{ data.downside.swing_low_60d }}</b></span>
+  {% if data.downside.atr_band_1 %}<span>ATR band ₹{{ data.downside.atr_band_1 }} / ₹{{ data.downside.atr_band_2 }}</span>{% endif %}
+  <span class="w-full text-[11px] text-slate-400">{{ data.downside.note }}</span>
+</div>
+{% endif %}
+
+<!-- WHAT SCREEN MISSED -->
+<div class="bg-blue-50 border border-blue-200 rounded p-3 mb-4 text-sm">
+  <b>📋 What the daily SCREEN cannot see (deep-verify checked it):</b>
+  <ul class="list-disc ml-5 mt-1 space-y-0.5">{% for w in data.what_screen_missed %}<li>{{ w }}</li>{% endfor %}</ul>
+</div>
+
+<div class="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-900">
+  <b>Honest note (measured, multi-source verified, paper-only):</b> {{ data.disclaimer }}
+</div>
+{% endif %}
+{% endblock %}

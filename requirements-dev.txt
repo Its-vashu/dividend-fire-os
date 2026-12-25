@@ -1,0 +1,20 @@
+# DEV/TEST tooling — installed by developers only (make install-dev).
+# Not used by the Docker image or the cloud workflows.
+#
+# pytest, pinned to the version the suite in app/tests + engines/testing runs on.
+pytest==9.0.3
+
+# app/tests use fastapi.testclient.TestClient (starlette's TestClient), which
+# requires httpx at runtime. Pin matches requirements-web.txt so the dev env
+# and the web stack agree.
+httpx==0.28.1
+
+# Used only by tests: Pillow reads the app icons (app/tests/test_pwa.py), reportlab
+# builds throwaway PDFs for the mutual-fund statement parser (test_cas_parser.py).
+Pillow==13.0.0
+reportlab==5.2.0
+
+# Lint: deliberately unpinned — [tool.ruff] in pyproject.toml selects only
+# always-real-defect rules (E9, F63, F7, F82), which are stable across
+# ruff releases. Pin if a future release ever changes behavior.
+ruff

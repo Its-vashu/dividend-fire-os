@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% if setup_mode %}Set Password{% else %}Login{% endif %} • Dividend FIRE</title>
+  {# Vendored locally (app/static/vendor/) — the pre-auth login page must make NO
+     external call: local-first (Rule #10) + offline-safe + no 3rd-party script on
+     the password page. Tailwind Play CDN pinned; identical in-browser JIT engine. #}
+  <script src="/static/vendor/tailwindcss-play.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center px-4">
+  <div class="w-full max-w-sm bg-slate-800 rounded-2xl shadow-xl p-6">
+    <div class="text-center mb-5">
+      <div class="text-3xl">🔒</div>
+      <h1 class="text-xl font-bold mt-2">Dividend FIRE</h1>
+      <p class="text-xs text-slate-400 mt-1">
+        {% if setup_mode %}
+          First run — set a password to lock this dashboard.
+        {% else %}
+          Private. Enter your password to continue.
+        {% endif %}
+      </p>
+    </div>
+
+    {% if notice %}
+    <div class="bg-green-500/20 border border-green-500 text-green-200 text-sm rounded-lg px-3 py-2 mb-3">
+      {{ notice }}
+    </div>
+    {% endif %}
+
+    {% if error %}
+    <div class="bg-red-500/20 border border-red-500 text-red-200 text-sm rounded-lg px-3 py-2 mb-3">
+      {{ error }}
+    </div>
+    {% endif %}
+
+    <form method="post" action="/login" class="space-y-3">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Password</label>
+        <input type="password" name="password" autofocus required
+               minlength="{{ min_len }}"
+               class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-sky-500"
+               placeholder="••••••••" />
+      </div>
+
+      {% if setup_mode %}
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Confirm password</label>
+        <input type="password" name="confirm" required minlength="{{ min_len }}"
+               class="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm focus:outline-none focus:border-sky-500"
+               placeholder="••••••••" />
+      </div>
+      <p class="text-[11px] text-slate-500">Min {{ min_len }} characters. Stored hashed (PBKDF2), never plaintext.</p>
+      {% endif %}
+
+      <button type="submit"
+              class="w-full bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-lg py-2 text-sm transition">
+        {% if setup_mode %}Set password &amp; enter{% else %}Unlock{% endif %}
+      </button>
+    </form>
+
+    <p class="text-center text-[11px] text-slate-600 mt-5">
+      Local-only • 127.0.0.1 • auto-logout after idle • privacy &amp; security by default
+    </p>
+  </div>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "_meta": {
+    "artifact_type": "canonical",
+    "generated_by": "engines/validation/walkforward_validator.py",
+    "schema_version": "1.0",
+    "last_verified": "2026-09-05T08:29:53Z"
+  },
+  "date": "2026-09-05T08:29:53.244431",
+  "methodology": "walk-forward (6mo train, 1mo test, sliding)",
+  "metrics": {
+    "15": {
+      "hit_rate": 72.4,
+      "total": 58,
+      "wins": 42,
+      "losses": 16,
+      "flat": 0,
+      "unique_dates": 17
+    },
+    "30": {
+      "hit_rate": 55.2,
+      "total": 58,
+      "wins": 32,
+      "losses": 24,
+      "flat": 2,
+      "unique_dates": 17
+    },
+    "60": {
+      "hit_rate": 53.4,
+      "total": 58,
+      "wins": 31,
+      "losses": 25,
+      "flat": 2,
+      "unique_dates": 17
+    },
+    "90": {
+      "hit_rate": 44.8,
+      "total": 58,
+      "wins": 26,
+      "losses": 31,
+      "flat": 1,
+      "unique_dates": 17
+    }
+  },
+  "note": "TRUE out-of-sample - reflects expected live trading accuracy"
+}

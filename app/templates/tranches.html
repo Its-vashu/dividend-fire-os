@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Tranches — Deep-Value Fund Ledger{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">🧱 Tranche Ledger — Deep-Value Fund</h1>
+<p class="text-sm text-slate-500 mb-4">Log every purchase you made in parts. The page shows your <b>average price</b> and <b>how much of the fund is left</b>. It is a record of what you did (your broker is the authority); no orders are placed from here.</p>
+
+{% set s = summary %}
+<div class="flex flex-wrap items-center gap-2 mb-4 text-xs">
+  <span class="px-2 py-1 rounded bg-slate-800 text-white">Fund ₹{{ '{:,.0f}'.format(s.fund) }}</span>
+  <span class="px-2 py-1 rounded bg-blue-100 text-blue-800">Deployed ₹{{ '{:,.0f}'.format(s.total_deployed) }} ({{ s.deployed_pct }}%)</span>
+  <span class="px-2 py-1 rounded {{ 'bg-red-100 text-red-700' if s.over_deployed else 'bg-green-100 text-green-800' }}">Reserve ₹{{ '{:,.0f}'.format(s.remaining) }}{% if s.over_deployed %} (OVER!){% endif %}</span>
+  <span class="px-2 py-1 rounded bg-slate-100 text-slate-600">{{ s.n_tranches }} legs</span>
+</div>
+
+{% if s.by_symbol %}
+<h2 class="font-semibold text-sm mb-1">Per-stock (weighted average)</h2>
+<div class="overflow-x-auto border rounded-lg mb-5">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs">
+      <tr><th class="text-left px-3 py-2">Stock</th><th class="text-right px-3 py-2">Qty</th>
+        <th class="text-right px-3 py-2">Avg price</th><th class="text-right px-3 py-2">Invested</th>
+        <th class="text-right px-3 py-2">Legs</th></tr>
+    </thead>
+    <tbody>
+      {% for r in s.by_symbol %}
+      <tr class="border-t">
+        <td class="px-3 py-2 font-mono font-semibold">{{ r.symbol }}</td>
+        <td class="px-3 py-2 text-right">{{ r.qty }}</td>
+        <td class="px-3 py-2 text-right">₹{{ r.avg_price }}</td>
+        <td class="px-3 py-2 text-right">₹{{ '{:,.0f}'.format(r.invested) }}</td>
+        <td class="px-3 py-2 text-right text-slate-500">{{ r.legs }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="bg-slate-50 border rounded p-3 text-sm text-slate-600 mb-5">No tranches logged yet. After your first purchase, add it below — the system will track the average and the reserve.</div>
+{% endif %}
+
+{% if items %}
+<h2 class="font-semibold text-sm mb-1">All legs</h2>
+<div class="overflow-x-auto border rounded-lg mb-5">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs">
+      <tr><th class="text-left px-3 py-2">#</th><th class="text-left px-3 py-2">Stock</th>
+        <th class="text-right px-3 py-2">Qty</th><th class="text-right px-3 py-2">Price</th>
+        <th class="text-left px-3 py-2">Date</th><th class="text-left px-3 py-2">Note</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for t in items %}
+      <tr class="border-t">
+        <td class="px-3 py-2 text-slate-400">{{ t.id }}</td>
+        <td class="px-3 py-2 font-mono">{{ t.symbol }}</td>
+        <td class="px-3 py-2 text-right">{{ t.qty }}</td>
+        <td class="px-3 py-2 text-right">₹{{ t.price }}</td>
+        <td class="px-3 py-2 text-slate-500">{{ t.date or '—' }}</td>
+        <td class="px-3 py-2 text-slate-500">{{ t.note }}</td>
+        <td class="px-3 py-2 text-right"><form method="post" action="/tranches/delete/{{ t.id }}" onsubmit="return confirm('Delete leg {{ t.id }}?')"><button class="text-red-600 text-xs hover:underline">delete</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<h2 class="font-semibold text-sm mb-2">Add a purchase</h2>
+<form method="post" action="/tranches/add" class="flex flex-wrap items-end gap-2 bg-white border rounded-lg p-3 text-sm">
+  <label class="flex flex-col">Stock<input name="symbol" required placeholder="ONGC" class="border rounded px-2 py-1 w-28"></label>
+  <label class="flex flex-col">Qty<input name="qty" required type="number" min="1" placeholder="14" class="border rounded px-2 py-1 w-20"></label>
+  <label class="flex flex-col">Price ₹<input name="price" required placeholder="245" class="border rounded px-2 py-1 w-24"></label>
+  <label class="flex flex-col">Date<input name="date" type="date" class="border rounded px-2 py-1"></label>
+  <label class="flex flex-col flex-1 min-w-[140px]">Note<input name="note" placeholder="part 1" class="border rounded px-2 py-1"></label>
+  <button class="bg-slate-800 text-white rounded px-4 py-1.5">Add leg</button>
+</form>
+
+<p class="text-[11px] text-slate-400 mt-3">Reserve = fund − deployed. The over-deploy flag means more was deployed than the fund holds (buffer exhausted). This page only keeps records.</p>
+{% endblock %}

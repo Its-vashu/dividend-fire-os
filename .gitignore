@@ -1,0 +1,225 @@
+# Output files (regenerated each run)
+*.xlsx
+*.html
+*_REPORT.html
+DAILY_REPORT.html
+GOAL_PROGRESS.html
+
+# Cache + temp
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+Thumbs.db
+
+# JSON outputs from tools (regenerated)
+news_signals.json
+corporate_actions.json
+earnings_calendar.json
+pre_market_brief.json
+concall_analysis.json
+annual_report_analysis_*.json
+bulk_block_deals.json
+promoter_pledge.json
+insider_trading.json
+fii_dii_flows.json
+options_analysis_*.json
+news_sentiment_advanced.json
+mf_holdings.json
+screener_results.json
+tick_data_*.json
+dark_pool_proxy.json
+supply_chains.json
+patent_filings.json
+job_postings.json
+earnings_call_analysis.json
+weather_impact.json
+social_sentiment.json
+research_*.json
+daily_brief.json
+risk_reward.json
+framework_analysis_*.json
+mentor_consensus_*.json
+committee_decision_*.json
+whale_universe.json
+
+# Sensitive (NEVER upload)
+.env
+.env.*
+!.env.example
+*.env
+*.key
+*_keys.txt
+*.pem
+credentials.json
+secrets.*
+*_secret.*
+*_token.txt
+api_keys.json
+
+# Your own money data. Copy the matching *.example.json to these names; the real files stay local.
+holdings.json
+income.json
+assets.json
+capital_store.json
+dividend_ledger.json
+watchlist.json
+portfolio_config.json
+
+# Everything the engines write. It is built from your own holdings, so it stays local too.
+# Only these six research results are shared: they hold statistics, no personal data.
+outputs/*
+!outputs/reports/
+outputs/reports/*
+!outputs/reports/dip_steelman.json
+!outputs/reports/dip_clusterrobust.json
+!outputs/reports/dip_hold_oos.json
+!outputs/reports/oneday_pop_probe.json
+!outputs/reports/walkforward_results.json
+!outputs/reports/forward_test_verdict.json
+
+# Other personal files
+my_personal_*.json
+private_*.json
+aadhaar*.txt
+pan_*.txt
+bank_*.json
+
+# OneDrive sync conflicts
+*-Copy.*
+*conflict*
+
+# Logs
+*.log
+logs/
+
+# Phase 1 web app
+.env
+_smoke.db
+_test.db
+_newsexit_test.db
+investment_ai.db
+
+# Runtime engine outputs (regenerated each run)
+_risk_test.db
+_wf_test.db
+app/__pycache__/
+app/**/__pycache__/
+.pytest_cache/
+.venv/
+
+# Phase 1 — keep app templates even though *.html is ignored at repo root
+!app/templates/*.html
+
+# Local security layer (Rule #10 + #43) — password hash + session secret. NEVER commit.
+.app_secrets.json
+
+# Playwright MCP test artifacts (browser snapshots/screenshots during testing)
+.playwright-mcp/
+
+# Runtime (engines write these at root)
+live_predictions.json
+next_day_plans_history.json
+
+# Atomic-write temp files: shared.paths.write_json writes <file>.tmp then
+# os.replace()s it over the target. A leftover .tmp (from a crash mid-write) must never commit.
+*.json.tmp
+
+# Runtime alert dumps written at repo root by engines
+black_swan_alert.json
+
+# === Experimental merged platform (experiments/) — heavy/secret paths ===
+experiments/frontend-react/node_modules/
+experiments/frontend-react/dist/
+experiments/frontend-react/.env
+experiments/stock_backend/.env
+experiments/stock_backend/venv/
+experiments/stock_backend/.venv/
+experiments/stock_backend/stock_env/
+**/__pycache__/
+*.pyc
+
+# Experimental stack, not part of this project
+experiments/
+
+# local portfolio backup (not committed)
+portfolio_config.backup.json
+
+_*.db
+
+# Paytm Open API credentials — NEVER commit (Rule #10)
+.paytm_secrets.json
+
+# --- local tooling + scratch ---
+AGENTS.md
+.github/agents/
+.playwright-mcp/
+snap*.txt
+*.bak-*
+holdings.json.bak*
+portfolio_config.backup.json
+_test*.db
+
+# A3: retired zombie artifact (no producer; see shared/canonical.py DERIVED_ARTIFACTS)
+
+# E1: run-scoped raw bar cache (shared/market_data.py). Written only inside a GitHub
+# Actions run, keyed by GITHUB_RUN_ID+ATTEMPT, and thrown away with the runner. Raw vendor
+# frames must NEVER be committed — a committed cache would outlive its run and become a
+# shadow data source that masks an outage (Rule #10, local + transient only).
+
+# Broker statements + raw API captures (contain account data / auth tokens) — NEVER commit
+broker_statements/
+*_req_headers.txt
+*_headers.txt
+.playwright-mcp/
+
+# Holdings-edit queue pulled off the phone (see mobile/README.md): real symbol/qty/price data.
+queue_export.json
+*.queue_export.json
+
+# Android/Flutter app signing.
+# The upload keystore is unrecoverable: lose it and the app can never be updated with its
+# data intact; leak it and anyone can sign a build that impersonates it. key.properties
+# holds that keystore's password in plaintext. None of these were covered by *.key/*.pem.
+*.jks
+*.keystore
+*.p12
+*.pfx
+key.properties
+android/key.properties
+*.mobileconfig
+
+# TLS material (item 14: `tailscale cert` writes <name>.crt next to <name>.key).
+# The .key half was already covered; the pair is kept together for clarity.
+*.crt
+*.cert
+
+# Full HTTP session captures — these embed cookies, Authorization headers and CSRF
+# tokens verbatim. *_headers.txt was covered; the browser/devtools formats were not.
+*.har
+*.saz
+
+# Any sibling of the secret store (backup, editor swap, half-written atomic temp, and
+# OneDrive's conflict copies). `.app_secrets.json` itself was already ignored at line 104,
+# but NONE of these were:
+#     .app_secrets.json.bak
+#     .app_secrets-DESKTOP-NAME.json     <- OneDrive's real conflict-copy naming
+#     .app_secrets (1).json                 <- the other OneDrive shape
+# The existing `*-Copy.*` and `*conflict*` rules do not match either of those. Each such
+# file holds session_secret + pw_hash + pw_salt, and would appear in `git status` as an
+# ordinary new file — staged by any `git add -A`. Broad prefix, deliberately:
+# nothing legitimate in this repo starts with `.app_secrets` (verified: none tracked).
+.app_secrets*
+
+# CAS — Consolidated Account Statement. One PDF holds PAN, every
+# folio and the whole MF portfolio. Belongs in broker_statements/, but the file lands in
+# Downloads with a vendor-chosen name, so catch the usual shapes at the root too.
+cas_*.pdf
+CAS_*.pdf
+*_cas.pdf
+*.cas.pdf
+consolidated_account_statement*
+
+# Personal broker/depository statements. easi.pdf is a CDSL EASI holding statement.
+easi.pdf
+*_statement*.pdf

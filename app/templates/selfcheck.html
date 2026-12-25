@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Self-check — everything watched{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">🩺 System Self-check <span class="text-sm font-normal text-slate-500">— an eye on everything</span></h1>
+<p class="text-sm text-slate-500 mb-3">Verified daily: is every engine wired? every artifact fresh? paper test up to date? Counted by the program itself.</p>
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">
+    <b>Self-check has not been built.</b> It is generated live from system state — an empty page means a build issue.
+    Check scheduler/run status at <a href="/health" class="text-blue-700 underline">/health</a>.
+  </div>
+{% else %}
+{% set vc = {'HEALTHY':'green','WATCH':'amber','DEGRADED':'red'}.get(data.verdict,'slate') %}
+<div class="flex flex-wrap items-center gap-2 mb-4">
+  <span class="px-3 py-1.5 rounded-lg bg-{{ vc }}-100 text-{{ vc }}-800 font-bold text-lg">{{ data.verdict }} · {{ data.health_score }}/100</span>
+  <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 text-xs">{{ data.engines.wired }}/{{ data.engines.total }} engines wired</span>
+  <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 text-xs">{{ data.artifacts.fresh }}/{{ data.artifacts.total }} artifacts fresh</span>
+  <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 text-xs">{{ data.validated_edges }} trading ideas passed the test</span>
+  <span class="px-2 py-1 rounded {{ 'bg-green-100 text-green-800' if data.notifications_enabled else 'bg-amber-100 text-amber-800' }} text-xs">notify {{ 'ON' if data.notifications_enabled else 'OFF' }}</span>
+</div>
+
+<div class="bg-slate-50 border rounded p-3 mb-4 text-sm">{{ data.honest_statement }}</div>
+
+{# Lost-phone response: kills
+   every session instantly (session_epoch, no restart needed). Does NOT change the
+   password and does not stop anyone who knows it from logging back in - the route's
+   own message says this in full; this button is deliberately not on a page reachable
+   without an active session. #}
+<div class="border border-red-200 bg-red-50 rounded p-3 mb-4 text-sm">
+  <div class="flex items-center justify-between gap-3 flex-wrap">
+    <div>
+      <b class="text-red-800">Lost your phone?</b>
+      <span class="text-slate-600"> Kills every logged-in session instantly, including this one. Does NOT change your password.</span>
+    </div>
+    <form method="post" action="/security/logout-everywhere"
+          onsubmit="return confirm('Log out every device, including this one?');">
+      <button type="submit" class="text-xs font-semibold text-red-700 border border-red-300 rounded px-2 py-1 hover:bg-red-100">Log out everywhere</button>
+    </form>
+  </div>
+</div>
+
+<h2 class="font-semibold text-sm mb-1">Artifacts <span class="font-normal text-slate-400">— Fresh / Warning / Stale / Failed / Unknown · <b>CORE</b> = pages if Failed/Stale</span></h2>
+<div class="overflow-x-auto border rounded-lg mb-4">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+      <th class="text-left px-3 py-2">What</th><th class="text-right px-3 py-2">Age</th>
+      <th class="text-right px-3 py-2">Max</th><th class="text-left px-3 py-2">Status</th></tr></thead>
+    <tbody>
+      {% for a in data.artifacts.detail %}
+      {% set sc = {'FRESH':'green','WARNING':'amber','STALE':'red','FAILED':'red','UNKNOWN':'slate'}.get(a.status,'slate') %}
+      <tr class="border-t">
+        <td class="px-3 py-1.5">{{ a.label }}{% if a.criticality == 'core' %} <span class="text-[9px] font-bold text-slate-400 align-middle">CORE</span>{% endif %}</td>
+        <td class="px-3 py-1.5 text-right">{{ a.age_days if a.age_days is not none else '—' }}d</td>
+        <td class="px-3 py-1.5 text-right text-slate-400">{{ a.max_days }}d</td>
+        <td class="px-3 py-1.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-{{ sc }}-100 text-{{ sc }}-800"{% if a.run and a.run.exception %} title="{{ a.run.exception }}"{% endif %}>{{ a.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="flex flex-wrap gap-x-6 gap-y-1 text-sm mb-3">
+  <span>Edge: <b>{{ data.edge.age_days }}d</b> old, <b>{{ data.edge.win_rate_recent_pct }}%</b> recent (+3%)</span>
+  <span>Real-money gate: <b>{{ data.gate.resolved }}/{{ data.gate.needed }}</b> resolved (Wilson-LB {{ data.gate.win_wilson_lb }}%)</span>
+</div>
+
+{% if data.engines.orphaned_list %}
+<details class="mb-3"><summary class="text-xs text-blue-700 cursor-pointer">{{ data.engines.orphaned }} orphaned engine(s) — review / wire-or-delete</summary>
+  <ul class="text-[11px] text-slate-500 list-disc ml-5 mt-1">{% for o in data.engines.orphaned_list %}<li>{{ o }}</li>{% endfor %}</ul></details>
+{% endif %}
+
+<p class="text-[11px] text-slate-400">{{ data.generated }} IST · nothing escapes: engines + artifacts + edge + gate + notify.</p>
+{% endif %}
+{% endblock %}

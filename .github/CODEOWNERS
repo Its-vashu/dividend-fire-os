@@ -1,0 +1,4 @@
+# Default owner for everything in the repo.
+# See https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+# Add your own GitHub handle and remove the leading '#':
+# * @your-github-handle

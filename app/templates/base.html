@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Dividend FIRE Operating System{% endblock %}</title>
+  {# Vendored locally (app/static/vendor/) — no external CDN calls: local-first
+     (Rule #10) + offline-safe. Tailwind Play CDN (v3 JIT) + HTMX 1.9.12 pinned. #}
+  <script src="/static/vendor/tailwindcss-play.js"></script>
+  <script src="/static/vendor/htmx-1.9.12.min.js"></script>
+  <link rel="stylesheet" href="/static/app.css" />
+  {# PWA: installable home-screen app (manifest + icons + service worker). The service
+     worker (app/static/sw.js) caches ONLY /static/ assets, NEVER a page or /api response —
+     see the loud comment at its top before assuming it's safe to extend. #}
+  <link rel="manifest" href="/static/manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" href="/static/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png" />
+  <script src="/static/register-sw.js" defer></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <nav class="bg-slate-900 text-white sticky top-0 z-20 shadow">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-y-2">
+      <a href="/cockpit" class="font-bold text-lg shrink-0" title="Dividend FIRE Operating System">Dividend FIRE</a>
+      <input type="checkbox" id="navtoggle" class="peer hidden" />
+      <label for="navtoggle" class="md:hidden cursor-pointer select-none px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-sm" aria-label="Toggle menu">☰ Menu</label>
+      <div class="hidden peer-checked:flex md:flex basis-full md:basis-auto flex-col md:flex-row md:flex-wrap gap-1 text-sm md:items-center md:justify-end">
+        {# DAILY ESSENTIALS — always visible (the ~9 you actually open most days) #}
+        <a href="/cockpit"   class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700 font-semibold" title="Your money on one page">🏦 Cockpit</a>
+        <a href="/advisor"   class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="What needs a look today">🧭 Advisor</a>
+        <a href="/opportunities" class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="Deep-value screen: names that match your filter">💎 Opportunities</a>
+        <a href="/portfolio" class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="Holdings — the broker-truth source">📁 Portfolio</a>
+        <a href="/income"    class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="The #1 lever: income -> SIP -> Rs25k/mo timeline">🪜 Income</a>
+        <a href="/networth"  class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="Consolidated net worth: equity + MF + US">💰 Net Worth</a>
+        <a href="/dividends" class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="Dividend-received ledger — the literal goal metric">💵 Dividends</a>
+        <a href="/goal"      class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="Goal velocity — years-to-Rs25k/mo">🎯 Goal</a>
+        <a href="/risk"      class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="State of each holding and portfolio risk">🛡️ Risk</a>
+
+        {# MORE — grouped dropdown (desktop: absolute panel; mobile: inline list). Native <details>, no JS. #}
+        <details class="relative md:ml-1">
+          <summary class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700 cursor-pointer select-none list-none block [&::-webkit-details-marker]:hidden">More ▾</summary>
+          <div class="flex flex-col gap-0.5 mt-1 md:mt-2 md:absolute md:right-0 md:w-56 md:bg-slate-800 md:rounded md:shadow-lg md:p-2 md:z-30">
+            <span class="text-[10px] uppercase tracking-wide text-slate-400 px-3 pt-1">Money</span>
+            <a href="/funds"     class="px-3 py-1.5 md:py-1 rounded hover:bg-green-700" title="Mutual funds: Direct-vs-Regular expense-leak check">🧾 Funds</a>
+            <a href="/tranches"  class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700" title="Deep-value fund tranche ledger">🧱 Tranches</a>
+            <a href="/overlap"  class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700" title="Is your fund/stock diversification real, or one bet wearing several hats?">🔎 Overlap</a>
+            <span class="text-[10px] uppercase tracking-wide text-slate-400 px-3 pt-2">Review &amp; decide</span>
+            <a href="/conviction" class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700" title="Names compared on fundamentals, news and trend">Ranking</a>
+            <a href="/lessons"   class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700" title="Did the price fall alone, or the profit too?">🎓 Lessons</a>
+            <a href="/strategy"  class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700" title="What happened when the trading ideas were tested">🧪 Strategy</a>
+            <a href="/watchlist" class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Watchlist</a>
+            <a href="/calendar"  class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Calendar</a>
+            <a href="/salary-calendar" class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700" title="12-month dividend salary slip (expected, pattern-based)">📅 Salary Calendar</a>
+            <a href="/tax"       class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Tax</a>
+            <span class="text-[10px] uppercase tracking-wide text-slate-400 px-3 pt-2">Research</span>
+            <a href="/valuation" class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Valuation</a>
+            <a href="/scorecard" class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Scorecard</a>
+            <a href="/theories"  class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Theories</a>
+            <a href="/seasonality" class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Seasonality</a>
+            <a href="/buzz"      class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Buzz</a>
+            <span class="text-[10px] uppercase tracking-wide text-slate-400 px-3 pt-2">System</span>
+            <a href="/alerts"    class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Alerts</a>
+            <a href="/selfcheck" class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700" title="System self-verification — an eye on everything">🩺 Self-check</a>
+            <a href="/health"    class="px-3 py-1.5 md:py-1 rounded hover:bg-slate-700">Health</a>
+          </div>
+        </details>
+
+        {% if not demo_mode %}
+        <a href="/logout"    class="px-3 py-1.5 md:py-1 rounded bg-slate-700 hover:bg-red-600 md:ml-1" title="Lock dashboard">🔒 Logout</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+  {% if demo_mode %}
+  <div id="demo-banner" class="bg-amber-100 text-amber-900 border-b border-amber-300 text-sm text-center px-4 py-2">
+    <strong>Demo.</strong> The companies, prices and portfolio are made up.
+  </div>
+  {% endif %}
+  <main class="max-w-4xl mx-auto px-3 py-4">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="text-center text-xs text-slate-500 py-6">
+    Dividend FIRE Operating System • Not investment advice • Places no orders • All times IST • Principles: docs/PRINCIPLES_GLOSSARY.md
+  </footer>
+</body>
+</html>

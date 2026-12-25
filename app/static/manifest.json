@@ -1,0 +1,17 @@
+{
+  "name": "Dividend FIRE Operating System",
+  "short_name": "Dividend FIRE",
+  "description": "Tracks the dividends of your Indian stocks on your own computer. Not investment advice.",
+  "id": "/cockpit",
+  "start_url": "/cockpit",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

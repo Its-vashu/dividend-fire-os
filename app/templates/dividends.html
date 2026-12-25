@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Dividends Received — the goal metric{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">💵 Dividends Received <span class="text-sm font-normal text-slate-500">— the real goal metric</span></h1>
+<p class="text-sm text-slate-500 mb-4">The goal = <b>₹25,000/MONTH landing in the bank</b>. This tracks the REAL cash received (not an estimate). Whenever a dividend hits the bank, log it below. (Measured cash, no predictions.)</p>
+
+{% set s = summary %}
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Is FY ({{ s.fy }})</div><div class="text-lg font-bold">₹{{ '{:,.0f}'.format(s.fy_total) }}</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Last 12 months</div><div class="text-lg font-bold">₹{{ '{:,.0f}'.format(s.trailing_12m) }}</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Run-rate /mo</div><div class="text-lg font-bold text-green-700">₹{{ '{:,.0f}'.format(s.run_rate_monthly) }}</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">% of ₹25k goal</div><div class="text-lg font-bold">{{ s.pct_of_goal }}%</div></div>
+</div>
+
+<!-- progress bar -->
+<div class="mb-4">
+  <div class="h-3 rounded-lg bg-slate-200 overflow-hidden"><div class="h-3 bg-green-600" style="width: {{ [s.pct_of_goal, 100]|min }}%"></div></div>
+  <div class="text-[11px] text-slate-500 mt-1">₹{{ '{:,.0f}'.format(s.run_rate_monthly) }}/mo received vs the ₹25,000/mo goal · honest progress (real cash; it's a long ladder — the income lever speeds it up most)</div>
+</div>
+
+<form method="post" action="/dividends/add" class="bg-white border rounded-lg p-3 mb-4 text-sm grid grid-cols-2 sm:grid-cols-4 gap-2 items-end">
+  <div><label class="text-[11px] text-slate-500">Stock</label><input name="symbol" placeholder="RECLTD" required class="border rounded px-2 py-1 w-full text-xs"></div>
+  <div><label class="text-[11px] text-slate-500">₹ received</label><input name="rs_received" type="number" step="0.01" placeholder="108" required class="border rounded px-2 py-1 w-full text-xs"></div>
+  <div><label class="text-[11px] text-slate-500">Pay date</label><input name="pay_date" placeholder="2026-06-20" class="border rounded px-2 py-1 w-full text-xs"></div>
+  <button class="px-3 py-1.5 rounded bg-slate-800 text-white text-xs">Mark received</button>
+</form>
+
+{% if store.entries %}
+<div class="overflow-x-auto border rounded-lg">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+      <th class="text-left px-3 py-2">Date</th><th class="text-left px-3 py-2">Stock</th>
+      <th class="text-right px-3 py-2">₹ received</th><th class="px-3 py-2"></th></tr></thead>
+    <tbody>
+      {% for e in store.entries %}
+      <tr class="border-t">
+        <td class="px-3 py-2 text-slate-500">{{ e.pay_date }}</td>
+        <td class="px-3 py-2 font-medium">{{ e.symbol }}</td>
+        <td class="px-3 py-2 text-right">₹{{ '{:,.2f}'.format(e.rs_received) }}</td>
+        <td class="px-3 py-2 text-right"><form method="post" action="/dividends/delete/{{ e.id }}"><button class="text-[11px] text-red-600">del</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">No dividends logged yet. When one lands in the bank, add it with the form above — progress will show here.</div>
+{% endif %}
+{% endblock %}

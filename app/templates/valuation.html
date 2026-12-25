@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Valuation — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Valuation — is the market cheap or expensive?</h1>
+<p class="text-sm text-slate-500 mb-4">Where the Nifty 50's P/E sits vs its OWN history. A thermometer, not a crystal ball — and the honest proof of how little it predicts is right below.</p>
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm space-y-2">
+    <div class="font-semibold">No Nifty P/E data yet.</div>
+    <p class="text-slate-700">
+      The number comes from niftyindices.com. Run
+      <code>python engines/analysis/market_context.py valuation</code> to fetch it. If the page
+      stays empty after that, the site has probably changed or blocked its data endpoint.
+    </p>
+    <p class="text-slate-700">
+      <b>None of your own numbers depend on it.</b> Net worth, dividends, holdings and the
+      goal are built from your holdings file. This page only shows market context.
+    </p>
+    <p class="text-xs text-slate-500">
+      An old value is not shown in its place, because it would look like today's (Rule #30).
+    </p>
+  </div>
+{% else %}
+
+{% set r = data.reading %}
+{% set z = r.zone %}
+{% set zcolor = 'green' if z == 'Cheap' else ('red' if z == 'Expensive' else 'slate') %}
+
+<!-- honest lesson FIRST -->
+<div class="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 text-sm text-blue-900">
+  <div class="font-semibold mb-1">Read this before the number 👇</div>
+  <ul class="list-disc ml-5 space-y-1 text-xs">
+    <li><b>This is CONTEXT, never a forecast.</b> It says where today sits in history — <b>nothing</b> about tomorrow or next month (no direction predictions).</li>
+    <li><b>Even the long-run link is weak</b> — see the proof below, measured on Nifty's own data. Do NOT trade on the zone.</li>
+    <li><b>The zone is no reason to start or stop a SIP.</b> The test below shows how little it said about later returns.</li>
+  </ul>
+</div>
+
+<!-- today's reading -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+  <div class="bg-{{ zcolor }}-50 border border-{{ zcolor }}-200 rounded-lg p-3">
+    <div class="text-xs text-slate-500">Nifty P/E now</div>
+    <div class="text-2xl font-bold text-{{ zcolor }}-700">{{ data.pe }}</div>
+    <div class="text-[11px] text-{{ zcolor }}-700 font-semibold">{{ z }} · {{ r.percentile }}th %ile</div>
+  </div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">P/B</div><div class="text-lg font-semibold">{{ data.pb }}</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">Dividend yield</div><div class="text-lg font-semibold">{{ data.div_yield }}%</div></div>
+  <div class="bg-white border rounded-lg p-3"><div class="text-xs text-slate-500">As of</div><div class="text-lg font-semibold">{{ data.as_of }}</div></div>
+</div>
+
+<!-- where in the band -->
+{% set s = r.stats %}
+<div class="bg-white border rounded-lg p-3 mb-4 text-sm">
+  <div class="text-xs text-slate-500 mb-2">P/E history band ({{ data.year_range }}, n={{ s.n }} days)</div>
+  <div class="flex justify-between text-xs text-slate-500 mb-1">
+    <span>cheapest {{ s.min }}</span><span>p25 {{ s.p25 }}</span><span>median {{ s.median }}</span><span>p75 {{ s.p75 }}</span><span>richest {{ s.max }}</span>
+  </div>
+  {% set span = (s.max - s.min) if (s.max and s.min and s.max > s.min) else 1 %}
+  {% set pos = ((data.pe - s.min) / span * 100) if span else 50 %}
+  {% set pos = 0 if pos < 0 else (100 if pos > 100 else pos) %}
+  <div class="relative h-3 bg-gradient-to-r from-green-200 via-yellow-100 to-red-200 rounded">
+    <div class="absolute -top-1 w-1.5 h-5 bg-slate-900 rounded" style="left: {{ '%.0f' % pos }}%"></div>
+  </div>
+  <div class="text-[11px] text-slate-500 mt-1">▲ today is at the {{ r.percentile }}th percentile of its own history.</div>
+</div>
+
+<!-- THE HONEST PROOF: does valuation predict forward return? -->
+{% set f = data.forward %}
+<div class="bg-slate-900 text-slate-100 rounded-lg p-4 mb-2">
+  <div class="font-semibold mb-1 text-sm">🔬 Proof: how much does today's P/E predict the next {{ f.horizon_years }} years? (Nifty's own data)</div>
+  {% if f.corr is none %}
+    <p class="text-xs text-slate-300">Not enough forward history to measure yet.</p>
+  {% else %}
+    {% set ac = f.corr if f.corr >= 0 else -f.corr %}
+    <p class="text-sm mb-2">Correlation between starting P/E and the following {{ f.horizon_years }}-year return:
+      <b class="text-lg">{{ f.corr }}</b>
+      <span class="text-xs text-slate-300">(n={{ f.n }} monthly start-points · 1.0 would be a perfect predictor)</span>
+    </p>
+    <div class="grid grid-cols-3 gap-2 text-center text-xs mb-2">
+      {% for b in f.buckets %}
+      <div class="bg-slate-800 rounded p-2">
+        <div class="text-slate-400">{{ b.label }} (P/E {{ b.pe_lo }}–{{ b.pe_hi }})</div>
+        <div class="text-lg font-bold {{ 'text-green-400' if b.avg_return > 0 else 'text-red-400' }}">{{ '%+.1f' % b.avg_return }}%</div>
+        <div class="text-slate-500">avg {{ f.horizon_years }}y fwd · n={{ b.n }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="text-xs text-slate-300">
+      {% if ac < 0.2 %}
+        <b>Verdict: essentially NO link.</b> On Indian data this period, starting valuation barely explains forward return — buying "cheap" vs "expensive" zones gave almost the same multi-year outcome ({{ '%+.1f' % f.cheap_minus_rich }}% difference). This is exactly why the zone above is CONTEXT, not a signal. What mattered more was regular investing over many years.
+      {% elif ac < 0.4 %}
+        <b>Verdict: weak link.</b> There's a mild tendency for cheaper starts to do better, but it's noisy and slow (years). Mild context only, never a trading signal.
+      {% else %}
+        <b>Verdict: moderate link, still not timing.</b> Cheaper starts have tended to earn more over {{ f.horizon_years }} years, but this plays out over years and says nothing about the next move.
+      {% endif %}
+    </p>
+  {% endif %}
+</div>
+<p class="text-xs text-slate-400 mt-2">Source: Nifty 50 P/E from NSE (nsepython), price from yfinance (^NSEI), {{ data.year_range }}. Trailing P/E (not 10-year CAPE — that isn't cleanly available for India, and we don't fake it). Past relationships do NOT guarantee the future. Paper-only research view.</p>
+{% endif %}
+{% endblock %}

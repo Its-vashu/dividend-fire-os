@@ -1,0 +1,50 @@
+{
+  "updated_at": "2026-01-01T09:00:00",
+  "lots": [
+    {
+      "id": 1,
+      "symbol": "ITC",
+      "qty": 10,
+      "buy_avg": 400.0,
+      "broker": "Paytm",
+      "buy_date": "2025-01-15",
+      "gtt": null
+    },
+    {
+      "id": 2,
+      "symbol": "COALINDIA",
+      "qty": 5,
+      "buy_avg": 400.0,
+      "broker": "Paytm",
+      "buy_date": null,
+      "gtt": 500.0
+    },
+    {
+      "id": 3,
+      "symbol": "RECLTD",
+      "qty": 10,
+      "buy_avg": 350.0,
+      "broker": "Groww",
+      "buy_date": "2025-03-01",
+      "gtt": null
+    },
+    {
+      "id": 4,
+      "symbol": "POWERGRID",
+      "qty": 8,
+      "buy_avg": 250.0,
+      "broker": "Groww",
+      "buy_date": null,
+      "gtt": null
+    },
+    {
+      "id": 5,
+      "symbol": "ONGC",
+      "qty": 6,
+      "buy_avg": 250.0,
+      "broker": "Dhan",
+      "buy_date": null,
+      "gtt": 300.0
+    }
+  ]
+}

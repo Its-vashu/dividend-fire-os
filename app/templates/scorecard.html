@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Theory Scorecard — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Theory Scorecard — do these actually work?</h1>
+<p class="text-sm text-slate-500 mb-3">A REPORT CARD for cycle/timing theories — each one's hits/misses/lateness, measured on real history. India vs Global (because this portfolio invests in India). An audit, not a prediction.</p>
+<a href="/theories" class="inline-block mb-4 text-sm bg-slate-900 text-white px-3 py-1.5 rounded hover:bg-slate-700">📜 Full report card → 17 theories + Benner 28-marker A-to-Z audit</a>
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">Scorecard data not available yet. Run <code>python engines/analysis/market_context.py scorecard</code> to build it.</div>
+{% else %}
+
+<!-- 1. MOMENTUM -->
+<h2 class="text-lg font-bold mt-2 mb-2">1. Momentum (12-month trend-timing)</h2>
+<p class="text-xs text-slate-500 mb-2">Rule: each month, stay "in" if the index's trailing 12-month return is positive, otherwise move to cash. Compared against buy-and-hold.</p>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-2">
+  {% for key, label, flag in [('india','🇮🇳 Nifty (India) — where this portfolio invests','india'), ('global','🌍 S&P 500 (Global)','global')] %}
+  {% set m = data.momentum[key] %}
+  <div class="bg-white border rounded-lg p-3 text-sm">
+    <div class="font-semibold mb-1">{{ label }}</div>
+    {% if not m or m.hit_rate is none %}
+      <div class="text-xs text-slate-400">data unavailable</div>
+    {% else %}
+      <div class="text-xs text-slate-500 mb-2">{{ m.years }} · {{ m.n_months }} months · next-month hit rate <b class="text-slate-800">{{ m.hit_rate }}%</b></div>
+      <table class="w-full text-xs">
+        <tr class="text-slate-400"><td></td><td class="text-right">Momentum</td><td class="text-right">Buy & Hold</td></tr>
+        <tr><td class="text-slate-500">CAGR</td>
+          <td class="text-right font-semibold {{ 'text-red-600' if m.strat_cagr < m.bh_cagr else 'text-green-700' }}">{{ m.strat_cagr }}%</td>
+          <td class="text-right font-semibold">{{ m.bh_cagr }}%</td></tr>
+        <tr><td class="text-slate-500">Max drawdown</td>
+          <td class="text-right font-semibold {{ 'text-green-700' if m.strat_mdd > m.bh_mdd else 'text-red-600' }}">{{ m.strat_mdd }}%</td>
+          <td class="text-right">{{ m.bh_mdd }}%</td></tr>
+      </table>
+      <div class="text-xs mt-2 {{ 'text-red-700' if m.strat_cagr < m.bh_cagr else 'text-slate-600' }}">
+        {% if key == 'india' %}
+          ❌ In India, momentum <b>LOST</b> to buy-and-hold ({{ m.strat_cagr }}% vs {{ m.bh_cagr }}%), and didn't even reduce the drawdown. Hit rate {{ m.hit_rate }}% ≈ a coin flip. <b>Trend-timing hurt here.</b>
+        {% else %}
+          ⚠️ Returns were roughly equal ({{ m.strat_cagr }}% vs {{ m.bh_cagr }}%), but drawdown was <b>{{ m.strat_mdd }}%</b> vs <b>{{ m.bh_mdd }}%</b> — momentum's real benefit is <b>crash protection</b>, not extra return.
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+<div class="text-xs text-slate-500 mb-5 bg-slate-50 border rounded p-2">Verdict: Momentum is REAL (it has academic support), but <b>on this data it lost to buy-and-hold in India</b>. Globally it only reduces drawdowns. It's a factor, not a cycle — and it decays.</div>
+
+<!-- 2. BENNER — the centerpiece -->
+<h2 class="text-lg font-bold mb-2">2. Benner 1875 panic-cycle vs REAL crashes</h2>
+{% set b = data.benner %}
+<div class="overflow-x-auto border rounded-lg mb-2">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
+      <th class="text-left px-3 py-2">Real crash</th><th class="px-3 py-2">Region</th>
+      <th class="text-right px-3 py-2">Nearest Benner yr</th><th class="text-right px-3 py-2">Off by</th><th class="px-3 py-2">Result</th>
+    </tr></thead>
+    <tbody>
+      {% for r in b.events %}
+      <tr class="border-t {{ 'bg-green-50' if r.hit else '' }}">
+        <td class="px-3 py-2 font-semibold">{{ r.year }} · {{ r.name }}</td>
+        <td class="px-3 py-2 text-center text-xs text-slate-500">{{ r.region }}</td>
+        <td class="px-3 py-2 text-right">{{ r.nearest_pred }}</td>
+        <td class="px-3 py-2 text-right text-xs {{ 'text-amber-700' if r.hit else 'text-red-600' }}">
+          {{ '%+d' % r.gap }}yr {{ 'late' if r.gap < 0 else ('early' if r.gap > 0 else 'EXACT') }}</td>
+        <td class="px-3 py-2 text-center">{{ '✅ hit' if r.hit else '❌ miss' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2 text-center text-xs">
+  <div class="bg-white border rounded p-2"><div class="text-slate-500">Loose hits (±{{ b.tolerance }}yr)</div><div class="text-lg font-bold">{{ b.n_hits }}/{{ b.n_events }} = {{ b.hit_rate }}%</div></div>
+  <div class="bg-white border rounded p-2"><div class="text-slate-500">Exact hits</div><div class="text-lg font-bold text-red-600">{{ b.exact_hits }}</div></div>
+  <div class="bg-white border rounded p-2"><div class="text-slate-500">Avg lateness of "hits"</div><div class="text-lg font-bold">{{ b.avg_hit_lateness }}yr</div></div>
+  <div class="bg-white border rounded p-2"><div class="text-slate-500">Biggest misses</div><div class="text-sm font-bold text-red-600">1987 · 2008</div></div>
+</div>
+<div class="bg-slate-900 text-slate-100 rounded-lg p-3 mb-2 text-sm">
+  <div class="font-semibold mb-1">🦠 The COVID question</div>
+  <p class="text-xs text-slate-300">Benner marked 2019 as a panic year; the COVID crash came in 2020 — <b>a year late</b>. And the truth: COVID was a <b>pandemic</b> (exogenous) — <b>no cycle theory predicts a virus</b>. The recovery was also the fastest in history (~5 months) — something cycle logic never anticipated. In short, this is a <b>coincidence</b>, not a prediction.</p>
+</div>
+<div class="text-xs text-slate-500 mb-5 bg-slate-50 border rounded p-2">Verdict: The old "hits" (1907, 1929) sit exactly where Benner <b>fitted</b> his cycle (in-sample = cheating). Out of sample in the modern era: it caught 2000 &amp; 2020 a year late, but <b>completely missed 1987 (Black Monday) and 2008 (GFC) — the two biggest crashes</b>. Never exact. = <b>NOT a reliable predictor.</b></div>
+
+<!-- 3. PRESIDENTIAL -->
+<h2 class="text-lg font-bold mb-2">3. US Presidential 4-year cycle</h2>
+{% set pr = data.presidential %}
+{% if pr %}
+{% set names = {0:'Election year', 1:'Post-election (yr1)', 2:'Mid-term (yr2)', 3:'Pre-election (yr3)'} %}
+<div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2 text-center text-xs">
+  {% for pos in [0,1,2,3] %}
+  {% set s = pr.by_pos[pos|string] %}
+  <div class="bg-white border rounded p-2 {{ 'ring-2 ring-green-400' if pos == pr.best_pos else '' }}">
+    <div class="text-slate-500">{{ names[pos] }}</div>
+    <div class="text-lg font-bold {{ 'text-green-700' if s.avg and s.avg > 0 else 'text-red-600' }}">{{ s.avg }}%</div>
+    <div class="text-slate-400">avg · n={{ s.n }}</div>
+  </div>
+  {% endfor %}
+</div>
+<div class="text-xs text-slate-500 mb-5 bg-slate-50 border rounded p-2">Verdict: There is a mild pattern in the S&P over {{ pr.years }} (mid-term year 2 weakest), but the sample is small (~10 cycles) and it is <b>US-only</b>. Indian elections run on a different 5-year, irregular schedule — this cycle <b>simply doesn't apply</b> to India. Not useful here.</div>
+{% else %}
+<div class="text-xs text-slate-400 mb-5">presidential cycle data unavailable</div>
+{% endif %}
+
+<!-- 4. OVERALL -->
+<div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-900">
+  <div class="font-semibold mb-1">🎯 The bottom line for India</div>
+  <ul class="list-disc ml-5 space-y-1 text-xs">
+    <li><b>Momentum</b> → lost to buy-and-hold in India.</li>
+    <li><b>Benner</b> → missed India's crashes (1992, 2008); 2020 was a coincidental 1-year-late catch.</li>
+    <li><b>Presidential cycle</b> → simply doesn't apply to India.</li>
+    <li><b>Valuation</b> → correlation in India ~0.11 (≈ zero). See <a href="/valuation" class="underline">/valuation</a>.</li>
+  </ul>
+  <p class="text-xs mt-2"><b>Not one timing theory helped in India.</b> What won was simple: <b>staying invested, regular SIPs, reinvested dividends and a growing income.</b></p>
+</div>
+<p class="text-xs text-slate-400 mt-3">Sources: Nifty (^NSEI) &amp; S&P (^GSPC) from yfinance; crash dates are documented historical facts; Benner years = his published 1875 sequence. Tolerance ±{{ b.tolerance }}yr stated openly. Past ≠ future — measured, no predictions. Paper-only research (see docs/PRINCIPLES_GLOSSARY.md).</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,45 @@
+{
+  "updated_at": "2026-01-01T09:00:00",
+  "mf": [
+    {
+      "id": 1,
+      "key": "DEMO_FLEXICAP",
+      "name": "Demo Flexicap",
+      "units": 100.0,
+      "buy_nav": 40.0,
+      "nav": 50.0,
+      "plan": "Direct",
+      "sip_amount": 2500.0,
+      "scheme_code": "119551"
+    },
+    {
+      "id": 2,
+      "key": "DEMO_MIDCAP",
+      "name": "Demo Midcap",
+      "units": 40.0,
+      "buy_nav": 100.0,
+      "nav": 125.0,
+      "plan": "Direct",
+      "sip_amount": 2500.0,
+      "scheme_code": "118834"
+    }
+  ],
+  "us": [
+    {
+      "id": 1,
+      "symbol": "JNJ",
+      "label": "Johnson & Johnson",
+      "qty": 0.25,
+      "value_usd": 17.5,
+      "value_inr": 1550.0
+    },
+    {
+      "id": 2,
+      "symbol": "V",
+      "label": "Visa",
+      "qty": 0.01,
+      "value_usd": 5.0,
+      "value_inr": 445.0
+    }
+  ]
+}

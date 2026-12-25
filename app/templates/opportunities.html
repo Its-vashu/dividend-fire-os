@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Opportunities — Deep-Value Screen{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">💎 Deep-Value Screen</h1>
+<p class="text-sm text-slate-500 mb-4">This page lists stocks that match a fixed filter: <b>20% or more below the 52-week high</b> and <b>near or below the 200-day average</b> (at most 8% above it). <b>★ = above the 200-day average.</b> A match is a measured fact about the price. It is <b>not advice and not a prediction</b>: in our own test, buying on random days did better than buying dips.</p>
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">
+    No scan result yet. Run <code>python engines/prediction/deep_value_alert.py</code> to fill this page.
+  </div>
+{% elif data.error %}
+  <div class="bg-red-50 border border-red-200 rounded p-4 text-sm text-red-700">{{ data.error }}</div>
+{% else %}
+  {% include "_stale_banner.html" %}
+
+<div class="flex flex-wrap items-center gap-2 mb-4 text-xs">
+  <span class="px-2 py-1 rounded bg-slate-800 text-white">Fund ₹{{ '{:,.0f}'.format(data.emergency_fund) }}</span>
+  <span class="px-2 py-1 rounded bg-green-100 text-green-800">{{ data.counts.buy_eligible }} match the filter</span>
+  <span class="px-2 py-1 rounded bg-slate-100 text-slate-600">{{ data.counts.watch }} match, not on the 20-name list</span>
+  <span class="px-2 py-1 rounded bg-slate-100 text-slate-500">scanned {{ data.counts.scanned }}</span>
+  <span class="text-slate-400">· {{ data.generated }} IST</span>
+</div>
+
+{% if data.fund_readiness or data.regime %}
+<div class="bg-blue-50 border border-blue-200 rounded p-3 mb-4 text-sm space-y-1">
+  {% if data.fund_readiness and data.fund_readiness.note %}
+  <p>💰 <b>Fund (₹{{ '{:,.0f}'.format(data.emergency_fund) }}):</b> {{ data.fund_readiness.note }}
+    {% if not data.fund_readiness.covers_all %}<span class="text-amber-700 font-semibold">— ₹{{ '{:,.0f}'.format(data.fund_readiness.topup_suggested) }} short of that</span>{% endif %}</p>
+  {% endif %}
+  {% if data.regime and data.regime.note %}
+  <p>📊 <b>Market:</b> {{ data.regime.note }}</p>
+  {% endif %}
+  <p class="text-[11px] text-slate-500">Nobody can predict the next dip. Every run applies the same filter; new matches show up here and in the daily message.</p>
+</div>
+{% endif %}
+
+{% if data.accumulation_window %}
+{% set aw = data.accumulation_window %}
+{% set ac = {'FAVORABLE':'green','NEUTRAL':'slate','CAUTIOUS':'amber'}.get(aw.verdict,'slate') %}
+<div class="bg-{{ ac }}-50 border border-{{ ac }}-200 rounded p-3 mb-4 text-sm space-y-1">
+  <p>🎯 <b>Market against its own history: {{ aw.verdict|shown }}</b> — regime {{ aw.regime }}{% if aw.valuation_zone %}, Nifty PE {{ aw.nifty_pe }} ({{ aw.valuation_zone }}, ~{{ aw.valuation_percentile }}th pct){% endif %}</p>
+  <p>{{ aw.note }}</p>
+  <p>💰 <b>Share of the fund for this state</b> (fixed table, not advice): {{ aw.keep_ready_pct }}% (~₹{{ '{:,.0f}'.format(aw.fund_keep_ready) }})</p>
+  <p class="text-[11px] text-slate-500">{{ aw.calendar_truth }}</p>
+</div>
+{% endif %}
+
+{% if data.buy_now %}
+<h2 class="font-semibold text-sm mb-1 text-green-800">Matches the filter, on the 20-name list (★ = above the 200-day average)</h2>
+<div class="overflow-x-auto border rounded-lg mb-5">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-green-50 text-slate-500 text-xs">
+      <tr>
+        <th class="text-left px-3 py-2">Stock</th>
+        <th class="text-right px-3 py-2">CMP</th>
+        <th class="text-right px-3 py-2">% off 52WH</th>
+        <th class="text-right px-3 py-2">vs 200MA</th>
+        <th class="text-right px-3 py-2">Div%</th>
+        <th class="text-right px-3 py-2">200-day average</th>
+        <th class="text-right px-3 py-2">₹{{ '{:,.0f}'.format(data.emergency_fund) }} ÷ price</th>
+        <th class="text-right px-3 py-2">Price +3% (after costs)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in data.buy_now %}
+      <tr class="border-t {{ 'bg-green-50' if r.validated else '' }}">
+        <td class="px-3 py-2 font-mono font-semibold">{{ r.symbol }}{% if not r.affordable %} <span class="text-[9px] bg-red-100 text-red-700 px-1 rounded font-sans">1sh &gt; fund</span>{% elif r.high_price %} <span class="text-[9px] bg-amber-100 text-amber-700 px-1 rounded font-sans">1-2 sh</span>{% endif %}{% if r.falling_knife %} <span class="text-[9px] bg-red-100 text-red-700 px-1 rounded font-sans">falling knife</span>{% endif %}
+          <span class="block text-[10px] text-slate-400 font-sans">{{ r.setup }}</span>
+          {% if r.checks %}<details class="mt-0.5"><summary class="text-[10px] text-blue-600 cursor-pointer font-sans">✓ which rules it matched</summary>
+            <ul class="text-[10px] text-slate-500 font-sans list-disc ml-3 mt-0.5">{% for c in r.checks %}<li>{{ c }}</li>{% endfor %}</ul></details>{% endif %}
+          <a href="/verify/{{ r.symbol }}" class="inline-block text-[10px] text-blue-700 underline font-sans mt-0.5" title="Live NSE + news + fundamentals fetch — takes ~10s">🔎 deep-verify (NSE + news + fundamentals, ~10s live)</a></td>
+        <td class="px-3 py-2 text-right">₹{{ r.cmp }}</td>
+        <td class="px-3 py-2 text-right text-green-700 font-semibold">{{ r.pct_below_52w_high }}%</td>
+        <td class="px-3 py-2 text-right {{ 'text-slate-500' if r.pct_vs_200ma <= 0 else 'text-amber-600' }}">{{ r.pct_vs_200ma }}%</td>
+        <td class="px-3 py-2 text-right">{{ r.div_yield }}%</td>
+        <td class="px-3 py-2 text-right font-semibold">{% if r.validated %}<span class="text-green-600">★</span> above{% else %}below{% endif %}
+          {% if r.validated and r.edge %}<span class="block text-[10px] text-slate-400 font-normal">old test: +3% reached in {{ r.edge.win_rate }}%, no better than random days</span>{% endif %}</td>
+        <td class="px-3 py-2 text-right">{% if r.affordable %}{{ r.shares_for_fund }} sh
+          <span class="block text-[10px] text-slate-400 font-normal">₹{{ '{:,.0f}'.format(r.cost_for_fund) }} · ₹{{ '{:,.0f}'.format(r.leftover) }} left</span>{% else %}<span class="text-red-700">1 sh ₹{{ '{:,.0f}'.format(r.min_cost_one_share) }}<span class="block text-[10px] font-normal">&gt; fund</span></span>{% endif %}</td>
+        <td class="px-3 py-2 text-right">₹{{ r.target_3pct }}<span class="block text-[10px] text-slate-400">+{{ r.net_after_cost_pct }}% net</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="bg-slate-50 border rounded p-3 text-sm text-slate-600 mb-5">No name on the list matches the filter right now. This is normal; many days have no match.</div>
+{% endif %}
+
+{% if data.watch %}
+<h2 class="font-semibold text-sm mb-1 text-slate-600">Matches the filter, not on the 20-name list</h2>
+<div class="overflow-x-auto border rounded-lg mb-3">
+  <table class="w-full text-sm bg-white">
+    <thead class="bg-slate-50 text-slate-500 text-xs">
+      <tr>
+        <th class="text-left px-3 py-2">Stock</th>
+        <th class="text-right px-3 py-2">CMP</th>
+        <th class="text-right px-3 py-2">% off 52WH</th>
+        <th class="text-right px-3 py-2">vs 200MA</th>
+        <th class="text-right px-3 py-2">Div%</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in data.watch %}
+      <tr class="border-t">
+        <td class="px-3 py-2 font-mono">{{ r.symbol }}
+          <a href="/verify/{{ r.symbol }}" class="block text-[10px] text-blue-700 underline font-sans">🔎 deep-verify</a></td>
+        <td class="px-3 py-2 text-right">₹{{ r.cmp }}</td>
+        <td class="px-3 py-2 text-right text-slate-600">{{ r.pct_below_52w_high }}%</td>
+        <td class="px-3 py-2 text-right text-slate-500">{{ r.pct_vs_200ma }}%</td>
+        <td class="px-3 py-2 text-right">{{ r.div_yield }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if data.vetoed %}
+<p class="text-xs text-amber-700 mb-3">⛔ Left out (yield-trap / manipulation screen): {% for v in data.vetoed %}{{ v.symbol }} ({{ v.reason }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+
+<div class="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-900">
+  <b>Honest note (measured, no predictions · paper-only):</b> {{ data.disclaimer }}
+  <br><span class="text-amber-700">The dip idea behind this filter was tested and <b>falsified</b>: past trades reached +3% often, but entries on random days did better. The percentages in this table are history, not a chance of profit. This app gives no advice and never places an order.</span>
+</div>
+{% endif %}
+{% endblock %}

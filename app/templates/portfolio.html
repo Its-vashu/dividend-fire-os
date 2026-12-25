@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+{% block title %}Portfolio — Dividend FIRE{% endblock %}
+{% block content %}
+{#
+  MY HOLDINGS — the one page where the owner edits holdings.
+
+  Design rules this page is built to, learned from real problems using the old
+  version on a phone:
+
+  * Everything needed is reachable at 390px. The old version was a wide <table>
+    inside overflow-x-auto, so on a phone the Value, P&L and — fatally — the Edit
+    and Delete controls were off the right edge. Holdings were visible but there was
+    no way to change them. Each holding is now a CARD, so nothing is ever off-screen.
+  * The Add form is OPEN by default. It used to be collapsed behind a grey
+    "+ Add a holding (lot)" summary that reads like a section heading, not a button.
+  * Nothing is silently thrown away. A rejected entry comes back with a red banner
+    in plain Hinglish AND the typed values still in the boxes.
+  * No jargon. "lot" -> "entry", "CMP" -> "Aaj ka price", "priced" -> spelled out.
+  * Rule #30: no price means the card says UNKNOWN. Never Rs 0, and never the buy
+    price wearing a "Value" label.
+  * Rule #57: this page NEVER places an order. Every button here edits a local file.
+#}
+
+{# bilingual so the "📁 Portfolio" nav item and this page read as the same thing #}
+<h1 class="text-2xl font-bold mb-1">Mere Holdings <span class="text-slate-400 font-normal text-lg">· Portfolio</span></h1>
+
+{# The point of the whole page, said once, plainly. #}
+<div class="bg-slate-900 text-slate-100 rounded-lg p-3 mb-4 text-sm leading-relaxed">
+  <span class="font-semibold">Yeh list hi poore system ki base hai.</span>
+  Dashboard, dividend, risk, goal — har page ke number isi se bante hain
+  (<code class="text-[11px] bg-slate-800 px-1 rounded">holdings.json</code>).
+  Yahan jo likha hai wahi sach maana jayega, isliye jab bhi broker app me kuch
+  khareedo/becho, yahan bhi update kar do.
+  <span class="block mt-1 text-slate-400 text-xs">
+    Yahan se koi order nahi lagta — buy/sell hamesha apne broker app me hi karna hai.
+    Yeh page sirf record rakhta hai.
+  </span>
+</div>
+
+{# ---------------------------------------------------------------- feedback #}
+{% if view.error %}
+<div class="bg-red-50 border border-red-300 text-red-800 rounded-lg p-3 mb-3 text-sm" role="alert">
+  <span class="font-semibold">Save nahi hua —</span> {{ view.error }}
+  <span class="block mt-1 text-xs text-red-600">Tumhari typed values neeche form me waise hi hain. Theek karke dubara dabao.</span>
+</div>
+{% endif %}
+{% if view.ok %}
+<div class="bg-green-50 border border-green-300 text-green-800 rounded-lg p-3 mb-3 text-sm" role="status">
+  ✅ {{ view.ok }}
+</div>
+{% endif %}
+
+{# ---------------------------------------------------------------- totals #}
+{% set t = view.totals %}
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-2">
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-xs text-slate-500">Aaj ki value</div>
+    <div class="text-lg font-bold">₹{{ t.value }}</div>
+    {% if view.n_unpriced %}<div class="text-[10px] text-amber-700 mt-0.5">{{ view.n_unpriced }} entry ka price nahi mila — is total me nahi joda</div>{% endif %}
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-xs text-slate-500">Kul lagaya (sab)</div>
+    <div class="text-lg font-bold">₹{{ t.invested }}</div>
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-xs text-slate-500">Profit / Loss</div>
+    <div class="text-lg font-bold {{ 'text-green-700' if t.pnl_positive else 'text-red-700' }}">₹{{ t.pnl }}</div>
+    {% if view.n_unpriced %}<div class="text-[10px] text-slate-500 mt-0.5">sirf price-wali entries par</div>{% endif %}
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-xs text-slate-500">Return</div>
+    <div class="text-lg font-bold {{ 'text-green-700' if t.pnl_positive else 'text-red-700' }}">{{ t.pnl_pct }}%</div>
+  </div>
+</div>
+
+{% if view.n_unpriced %}
+<div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-3 mb-3 text-sm">
+  <span class="font-semibold">{{ view.n_unpriced }} entry ka aaj ka price nahi mila:</span>
+  <span class="font-mono">{{ view.unpriced_symbols }}</span>.
+  Unki value <b>UNKNOWN</b> dikh rahi hai — jaan-boojh kar, kyunki jo pata nahi hai use
+  0 ya buy-price likh dena jhooth hoga. "Price refresh karo" dabao; phir bhi na aaye to
+  symbol galat ho sakta hai.
+</div>
+{% endif %}
+
+<div class="flex flex-wrap items-center gap-2 mb-4 text-xs text-slate-500">
+  <span>{{ t.n_lots }} entry · {{ t.n_holdings }} alag stock · {{ view.n_priced }}/{{ view.n_total }} ka price aaya</span>
+  <span>·</span>
+  <span>Price {{ view.prices_as_of or 'abhi tak nahi liya' }}{% if view.prices_as_of %} ka hai{% endif %}</span>
+  <form method="post" action="/portfolio/refresh-prices" class="inline">
+    <button class="px-3 py-1.5 rounded bg-slate-800 text-white hover:bg-slate-700">↻ Price refresh karo (Refresh prices)</button>
+  </form>
+</div>
+
+{# ---------------------------------------------------------------- add #}
+{# Edit holdings -> rebuild the plan from them.
+   Holdings are saved the moment Save is pressed; this button re-runs the ~36 engines that
+   READ holdings.json so every other page stops showing figures derived from the old ones.
+   It runs in the background (minutes), so this block reports state rather than blocking. #}
+{% set rb = view.rebuild %}
+<div id="rebuild-slot" class="bg-white border rounded-lg p-3 mb-4 text-sm">
+  {% if rb.running %}
+    <div class="flex items-center gap-2">
+      <span class="inline-block w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+      <span class="font-semibold">Plan dubara ban raha hai...</span>
+    </div>
+    <p class="text-xs text-slate-500 mt-1">
+      Kuch minute lagenge. Ye page apne aap refresh hota rahega — kuch karne ki zaroorat nahi.
+      Tum browser band bhi kar sakte ho, kaam peeche chalta rahega.
+    </p>
+    <script>setTimeout(function () { location.reload(); }, 8000);</script>
+  {% else %}
+    <form method="post" action="/portfolio/rebuild">
+      <button type="submit"
+              class="px-3 py-1.5 rounded bg-slate-900 text-white font-semibold">
+        💾 Save karke plan dubara banao
+      </button>
+    </form>
+    <p class="text-xs text-slate-500 mt-2">
+      Holdings to turant save ho jaate hain. Ye button baaki sab pages ke number
+      (net worth, dividend, goal, risk) tumhare naye holdings se dubara banata hai.
+    </p>
+  {% endif %}
+
+  {% if rb.last %}
+    <div class="text-xs mt-2 pt-2 border-t text-slate-600">
+      {% set c = rb.last.counts or {} %}
+      Pichhli baar: <strong>{{ rb.last.ended_at or rb.last.started_at }}</strong> —
+      {{ c.ok or 0 }} theek
+      {%- if c.failed %}, <span class="text-red-700 font-semibold">{{ c.failed }} fail</span>{% endif %}
+      {%- if c.skipped %}, {{ c.skipped }} chhode gaye{% endif %}.
+      {% if rb.failed_ids %}
+        {# Name what broke. "2 failed" is not something anyone can act on. #}
+        <div class="mt-1 text-red-700">
+          Fail hue: {{ rb.failed_ids | join(', ') }} —
+          in engines ke number purane hi rahenge, naye nahi bane.
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+
+{# open by default, always: this is the main job of the page. #}
+<details class="mb-4 bg-white border rounded-lg p-3" open>
+  <summary class="cursor-pointer font-semibold text-base mb-1">➕ Naya holding jodo · Add a holding</summary>
+  <form method="post" action="/portfolio/add" class="mt-3 text-sm">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <label class="block">
+        <span class="block text-xs font-semibold text-slate-600 mb-1">Stock ka symbol *</span>
+        <input name="symbol" required autocapitalize="characters" autocomplete="off"
+               value="{{ view.form.symbol or '' }}"
+               placeholder="INFY"
+               class="border rounded px-2 py-2 w-full font-mono">
+        <span class="block text-[11px] text-slate-500 mt-1">Broker app me jo naam dikhta hai, wahi</span>
+      </label>
+      <label class="block">
+        <span class="block text-xs font-semibold text-slate-600 mb-1">Kitne share? *</span>
+        <input name="qty" required inputmode="numeric" autocomplete="off"
+               value="{{ view.form.qty or '' }}"
+               placeholder="25"
+               class="border rounded px-2 py-2 w-full text-right">
+        <span class="block text-[11px] text-slate-500 mt-1">Poora number — 12, 0.5 nahi</span>
+      </label>
+      <label class="block">
+        <span class="block text-xs font-semibold text-slate-600 mb-1">Ek share kitne ka pada? *</span>
+        <input name="buy_avg" required inputmode="decimal" autocomplete="off"
+               value="{{ view.form.buy_avg or '' }}"
+               placeholder="1500.00"
+               class="border rounded px-2 py-2 w-full text-right">
+        <span class="block text-[11px] text-slate-500 mt-1">Average buy price. ₹ ya comma likh do, chal jayega</span>
+      </label>
+    </div>
+
+    <details class="mt-3">
+      <summary class="cursor-pointer text-xs text-slate-500">Extra details (zaroori nahi) — broker, date, GTT</summary>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
+        <label class="block">
+          <span class="block text-xs font-semibold text-slate-600 mb-1">Kaunsa broker?</span>
+          <input name="broker" list="broker-list" value="{{ view.form.broker or '' }}"
+                 placeholder="Paytm" class="border rounded px-2 py-2 w-full">
+        </label>
+        <label class="block">
+          <span class="block text-xs font-semibold text-slate-600 mb-1">Kab khareeda?</span>
+          <input name="buy_date" type="date" value="{{ view.form.buy_date or '' }}"
+                 class="border rounded px-2 py-2 w-full">
+          <span class="block text-[11px] text-slate-500 mt-1">Tax/LTCG ke liye</span>
+        </label>
+        <label class="block">
+          <span class="block text-xs font-semibold text-slate-600 mb-1">GTT trigger (₹)</span>
+          <input name="gtt" inputmode="decimal" value="{{ view.form.gtt or '' }}"
+                 placeholder="1800" class="border rounded px-2 py-2 w-full text-right">
+          <span class="block text-[11px] text-slate-500 mt-1">Sirf yaad-daasht — asli GTT broker me hi lagta hai</span>
+        </label>
+      </div>
+    </details>
+
+    <datalist id="broker-list">
+      <option value="Paytm"></option>
+      <option value="Groww"></option>
+      <option value="INDmoney"></option>
+    </datalist>
+
+    <button class="mt-3 w-full sm:w-auto px-5 py-2.5 rounded bg-green-700 text-white font-semibold hover:bg-green-800">
+      Add karo
+    </button>
+    <span class="block sm:inline text-[11px] text-slate-500 mt-2 sm:ml-3">
+      Ek hi stock do brokers me hai? Dono ki alag-alag entry banao — wahi sach hai.
+    </span>
+  </form>
+</details>
+
+{# ---------------------------------------------------------------- list #}
+{% if not view.lots %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">
+    Abhi koi holding nahi hai. Upar wale form se pehla stock jodo — uske baad hi baaki
+    saare page (dividend, risk, goal) sach dikhana shuru karenge.
+  </div>
+{% else %}
+<div class="space-y-2">
+  {% for h in view.lots %}
+  {# data- hooks: the totals tiles share this class, so tests
+     need an unambiguous handle on a HOLDING card specifically. #}
+  <div class="bg-white border rounded-lg p-3" data-lot-id="{{ h.id }}" data-symbol="{{ h.symbol }}">
+    {# ---- line 1: who ---- #}
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <span class="font-mono font-bold text-base">{{ h.symbol }}</span>
+        <span class="ml-2 text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{{ h.broker }}</span>
+        {% if h.buy_date %}<span class="ml-1 text-[11px] text-slate-400">{{ h.buy_date }} se</span>{% endif %}
+      </div>
+      <div class="text-right shrink-0">
+        {% if h.cmp_known %}
+          <div class="font-semibold">₹{{ h.value }}</div>
+          <div class="text-xs {{ 'text-green-700' if h.pnl_positive else ('text-red-700' if h.pnl_negative else 'text-slate-500') }}">
+            {{ h.pnl_pct }}%
+          </div>
+        {% else %}
+          <div class="font-semibold text-amber-700">UNKNOWN</div>
+          <div class="text-[11px] text-amber-700">price nahi mila</div>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ---- line 2: the numbers, always fully visible at 390px ---- #}
+    <div class="grid grid-cols-3 gap-2 mt-2 text-sm">
+      <div><span class="block text-[11px] text-slate-500">Share</span>{{ h.qty }}</div>
+      <div><span class="block text-[11px] text-slate-500">Buy price</span>₹{{ h.buy_avg }}</div>
+      <div>
+        <span class="block text-[11px] text-slate-500">Aaj ka price</span>
+        {% if h.cmp_known %}₹{{ h.cmp }}{% else %}<span class="text-amber-700">UNKNOWN</span>{% endif %}
+      </div>
+    </div>
+    {% if h.gtt %}
+    <div class="text-[11px] text-blue-700 mt-1">GTT note: ₹{{ h.gtt }} (asli GTT broker app me check karo)</div>
+    {% endif %}
+
+    {# ---- line 3: edit / delete, on-screen, no sideways scrolling ---- #}
+    <details class="mt-2 border-t pt-2">
+      <summary class="cursor-pointer text-sm text-slate-600 select-none">✏️ Badlo ya hatao</summary>
+
+      <form method="post" action="/portfolio/update/{{ h.id }}" class="grid grid-cols-2 gap-2 mt-2 text-sm">
+        <label class="block">
+          <span class="block text-[11px] font-semibold text-slate-600 mb-1">Kitne share?</span>
+          <input name="qty" inputmode="numeric" value="{{ h.qty }}" class="border rounded px-2 py-2 w-full text-right">
+        </label>
+        <label class="block">
+          <span class="block text-[11px] font-semibold text-slate-600 mb-1">Buy price (₹)</span>
+          <input name="buy_avg" inputmode="decimal" value="{{ h.buy_avg_raw }}" class="border rounded px-2 py-2 w-full text-right">
+        </label>
+        <label class="block">
+          <span class="block text-[11px] font-semibold text-slate-600 mb-1">Broker</span>
+          <input name="broker" list="broker-list" value="{{ h.broker }}" class="border rounded px-2 py-2 w-full">
+        </label>
+        <label class="block">
+          <span class="block text-[11px] font-semibold text-slate-600 mb-1">Kab khareeda</span>
+          <input name="buy_date" type="date" value="{{ h.buy_date }}" class="border rounded px-2 py-2 w-full">
+        </label>
+        <label class="block col-span-2">
+          <span class="block text-[11px] font-semibold text-slate-600 mb-1">GTT trigger (₹) — khaali bhi chalega</span>
+          <input name="gtt" inputmode="decimal" value="{{ h.gtt or '' }}" class="border rounded px-2 py-2 w-full text-right">
+        </label>
+        <button class="col-span-2 px-4 py-2.5 rounded bg-slate-800 text-white font-semibold hover:bg-slate-700">
+          Save karo
+        </button>
+      </form>
+
+      {# The message lives in a data- attribute, not inside a JS string literal, so a
+         quote in a broker name can never break the confirm and let a delete through
+         unconfirmed. &#10; = newline. #}
+      <form method="post" action="/portfolio/delete/{{ h.id }}" class="mt-2"
+            data-confirm="PAKKA hatana hai?&#10;&#10;{{ h.symbol }} — {{ h.qty }} share @ ₹{{ h.buy_avg }} ({{ h.broker }})&#10;&#10;Yeh entry holdings.json se hamesha ke liye nikal jayegi aur baaki saare page ke number badal jayenge. Wapas nahi aayegi."
+            onsubmit="return confirm(this.dataset.confirm);">
+        <button class="w-full px-4 py-2.5 rounded border border-red-600 text-red-700 font-semibold hover:bg-red-50">
+          🗑️ Is entry ko hatao
+        </button>
+        <span class="block text-[11px] text-slate-500 mt-1">
+          Bech diya ho tabhi hatao. Sirf bhaav gira hai to mat hatao — warna record galat ho jayega.
+        </span>
+      </form>
+    </details>
+  </div>
+  {% endfor %}
+</div>
+
+<p class="text-xs text-slate-400 mt-4 leading-relaxed">
+  Ek hi stock alag brokers me alag entry dikhta hai — jaan-boojh kar, kyunki asli me bhi alag hi hai.
+  "Aaj ka price UNKNOWN" ka matlab abhi bhaav nahi mila — 0 nahi.
+  Kab khareeda wala date LTCG/tax helper ko jata hai.
+  GTT sirf tumhara note hai; asli GTT broker app me rehta hai, purane trigger wahin check/update karo.
+  Yeh page kabhi trade nahi karta.
+</p>
+{% endif %}
+{% endblock %}

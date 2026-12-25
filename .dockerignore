@@ -1,0 +1,31 @@
+# Keep the build context small AND private data / secrets OUT of image layers.
+# Rule #10: portfolio data and secrets must never be baked into a container image.
+.git/
+.github/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+experiments/
+archive/
+scripts/
+demo/
+docs/
+
+# Secrets + local runtime state (never bake into an image)
+.env
+.env.*
+!.env.example
+.app_secrets.json
+*.db
+
+# Private portfolio data — mount at runtime, do not copy into the image
+holdings.json
+income.json
+assets.json
+dividend_ledger.json
+watchlist.json
+capital_store.json
+portfolio_config.json
+outputs/

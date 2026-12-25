@@ -1,0 +1,48 @@
+{
+  "generated": "2026-06-26T14:51:51",
+  "artifact_type": "research",
+  "rows": [
+    {
+      "target": 3.0,
+      "dip_n": 1382,
+      "dip_win": 93.1,
+      "dip_net": 0.865,
+      "rand_win": 97.1,
+      "rand_net": 1.905,
+      "uptrend_win": 95.6,
+      "uptrend_net": 1.514,
+      "dip_minus_rand_net": -1.04,
+      "dip_vs_rand_z": -4.92,
+      "dip_vs_rand_p": 0.0,
+      "dip_beats_random": false
+    },
+    {
+      "target": 5.0,
+      "dip_n": 979,
+      "dip_win": 89.4,
+      "dip_net": 1.907,
+      "rand_win": 94.5,
+      "rand_net": 3.385,
+      "uptrend_win": 92.5,
+      "uptrend_net": 2.799,
+      "dip_minus_rand_net": -1.478,
+      "dip_vs_rand_z": -4.05,
+      "dip_vs_rand_p": 0.0001,
+      "dip_beats_random": false
+    },
+    {
+      "target": 8.0,
+      "dip_n": 698,
+      "dip_win": 83.8,
+      "dip_net": 3.345,
+      "rand_win": 90.5,
+      "rand_net": 5.418,
+      "uptrend_win": 87.1,
+      "uptrend_net": 4.276,
+      "dip_minus_rand_net": -2.073,
+      "dip_vs_rand_z": -3.76,
+      "dip_vs_rand_p": 0.0002,
+      "dip_beats_random": false
+    }
+  ]
+}

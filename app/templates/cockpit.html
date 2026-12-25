@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}Money Cockpit — everything in one place{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">🏦 Money Cockpit <span class="text-sm font-normal text-slate-500">— your money on one page</span></h1>
+<p class="text-sm text-slate-500 mb-3">Net worth + dividends + emergency fund + opportunity bucket + SIP + investable cash, and what needs a look today. Each headline number comes from one source, and the flags follow fixed rules. No predictions. Works without AI.</p>
+
+{% if stale and (stale.is_stale or stale.unknown) %}
+<div class="bg-red-50 border border-red-200 text-red-800 rounded p-2 mb-3 text-sm">
+  ⚠️ <b>Holdings data {{ 'date unknown' if stale.unknown else (stale.age_days ~ ' days old') }}</b> — the holdings store is the single source of truth (your broker is the final authority). Reconcile against your broker on /portfolio; until then, treat every number below as possibly stale.
+</div>
+{% endif %}
+
+{% if not cockpit %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">Cockpit data has not been generated yet — run the engine (money_cockpit.py).</div>
+{% else %}
+
+{# ========== TODAY hero — the 30-second screen: one status and the first thing to look at.
+   Pure presentation over data already in context (cfo_core prioritised advice + emergency + intel + fund).
+   Preservation-first precedence (Constitution): emergency -> holding risk -> opportunity -> nothing. ========== #}
+{% set em = cockpit.emergency or {} %}
+{% set risk_alerts = (intel.brief.risk_alerts if (intel and intel.brief) else []) or [] %}
+{% set fund_recs = (fund.recs if fund else []) or [] %}
+{% set fund_waiting = fund_recs | rejectattr('action', 'equalto', 'WAIT_FUND_BUCKET') | list | length %}
+{% set top = None %}
+{% if cfo and cfo.advice %}
+  {% set highs = cfo.advice | selectattr('priority', 'equalto', 'HIGH') | list %}
+  {% set top = highs[0] if highs else cfo.advice[0] %}
+{% endif %}
+{% if em and not em.ok %}
+  {% set hero_css, hero_status, hero_sub = 'bg-red-600 text-white', '❌ Emergency fund incomplete',
+       'Shortfall Rs ' ~ ('{:,.0f}'.format(em.shortfall or 0)) ~ ' — your plan fills this first.' %}
+{% elif risk_alerts %}
+  {% set hero_css, hero_status, hero_sub = 'bg-amber-500 text-white', '⚠ ' ~ (risk_alerts|length) ~ ' holding(s) need a look',
+       'News or risk flags on your own stocks, see "Needs attention" below.' %}
+{% elif fund_waiting and fund and fund.deploy_allowed %}
+  {% set hero_css, hero_status, hero_sub = 'bg-green-700 text-white', '💰 ' ~ fund_waiting ~ ' name(s) match your price filter',
+       'The forward-test gate is met. Details are in the Opportunity Fund box below.' %}
+{% else %}
+  {% set hero_css, hero_status, hero_sub = 'bg-green-700 text-white', '✅ Nothing urgent',
+       'No rule or limit was crossed today.' %}
+{% endif %}
+<div class="rounded-xl p-4 mb-4 shadow {{ hero_css }}">
+  <div class="text-[11px] uppercase tracking-wide opacity-80">TODAY · {{ cockpit.generated }} IST</div>
+  <div class="text-xl font-bold mt-0.5">{{ hero_status }}</div>
+  <div class="text-sm opacity-90">{{ hero_sub }}</div>
+  {% if top and (em and not em.ok or risk_alerts or top.priority == 'HIGH') %}
+  <div class="mt-3 bg-black/15 rounded-lg p-2">
+    <div class="text-[10px] uppercase tracking-wide opacity-80">First on the list today</div>
+    <div class="text-sm font-semibold">{{ top.text }}</div>
+  </div>
+  {% endif %}
+  <div class="text-[11px] opacity-75 mt-2">Details are below.</div>
+</div>
+
+{# Attention legend — teaches the calm model so the user knows what NOT to watch daily. #}
+<div class="text-[11px] text-slate-400 mb-3">
+  No need to watch everything: <b class="text-slate-600">top</b> = today · cards below = snapshot ·
+  <b class="text-slate-600">benchmark/goal</b> = monthly review (not daily) · research pages = when curious.
+  The top box turns red or amber only for the emergency fund or a flagged holding.
+</div>
+
+{# ========== The 10 standing questions, each answer naming its source file.
+   Collapsible so the 30-second hero stays on top; open it for the full read. ========== #}
+{% if cfo and cfo.questions %}
+<details class="mb-4 bg-white border rounded-lg">
+  <summary class="cursor-pointer select-none px-3 py-2 font-semibold text-sm list-none [&::-webkit-details-marker]:hidden">🧑‍💼 Ten questions about your money <span class="text-[11px] font-normal text-slate-400">(each answer names its source · click to open)</span></summary>
+  <div class="divide-y">
+    {% for q in cfo.questions %}
+    <div class="px-3 py-2">
+      <div class="text-[11px] text-slate-400">{{ q.question }}</div>
+      <div class="text-sm text-slate-800">{{ q.answer }}</div>
+      <div class="text-[10px] text-blue-600 mt-0.5">📄 {{ q.source }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="px-3 py-2 text-[10px] text-slate-400">Every answer is worked out from your own files by fixed rules. No predictions, not investment advice.</div>
+</details>
+{% endif %}
+
+{# ---------- headline cards ---------- #}
+<div class="grid grid-cols-2 md:grid-cols-3 gap-2 mb-4">
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-[10px] uppercase text-slate-400">Net Worth</div>
+    <div class="text-lg font-bold">{% if cockpit.net_worth is not none %}Rs {{ "{:,.0f}".format(cockpit.net_worth) }}{% else %}unknown{% endif %}</div>
+    {% if cockpit.networth_breakdown %}<div class="text-[10px] text-slate-500">eq {{ cockpit.networth_breakdown.equity.pct }}% · mf {{ cockpit.networth_breakdown.mutual_funds.pct }}% · us {{ cockpit.networth_breakdown.us_stocks.pct }}%</div>{% endif %}
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-[10px] uppercase text-slate-400">Dividend / month <span class="normal-case text-slate-300">· est</span></div>
+    <div class="text-lg font-bold text-green-700">{% if cockpit.monthly_dividend is not none %}Rs {{ "{:,.0f}".format(cockpit.monthly_dividend) }}{% else %}unknown{% endif %}</div>
+    <div class="text-[10px] text-slate-500">{{ cockpit.goal_progress_pct }}% of goal · annual÷12 est — actual: <a href="/dividends" class="underline">/dividends</a></div>
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-[10px] uppercase text-slate-400">SIP / month</div>
+    <div class="text-lg font-bold">{% if cockpit.monthly_sip is not none %}Rs {{ "{:,.0f}".format(cockpit.monthly_sip) }}{% else %}not set{% endif %}</div>
+    <div class="text-[10px] text-slate-500">what you add every month</div>
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-[10px] uppercase text-slate-400">Emergency Fund</div>
+    {% set em = cockpit.emergency or {} %}
+    <div class="text-lg font-bold {% if em.ok %}text-green-700{% else %}text-red-600{% endif %}">Rs {{ "{:,.0f}".format(em.current or 0) }} <span class="text-xs text-slate-400">/ {{ "{:,.0f}".format(em.floor or 0) }}</span></div>
+    <div class="w-full bg-slate-100 rounded h-1.5 mt-1"><div class="h-1.5 rounded {% if em.ok %}bg-green-500{% else %}bg-red-400{% endif %}" style="width: {{ [em.funded_pct or 0, 100]|min }}%"></div></div>
+    {% if not em.ok %}<div class="text-[10px] text-red-600">shortfall Rs {{ "{:,.0f}".format(em.shortfall or 0) }} </div>{% endif %}
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-[10px] uppercase text-slate-400">Opportunity Bucket</div>
+    {% set op = cockpit.opportunity or {} %}
+    <div class="text-lg font-bold">Rs {{ "{:,.0f}".format(op.balance or 0) }} <span class="text-xs text-slate-400">/ {{ "{:,.0f}".format(op.target or 0) }}</span></div>
+    <div class="text-[10px] text-slate-500">cash you set aside for price falls</div>
+  </div>
+  <div class="bg-white border rounded-lg p-3">
+    <div class="text-[10px] uppercase text-slate-400">Investable Cash</div>
+    <div class="text-lg font-bold">Rs {{ "{:,.0f}".format(cockpit.investable_cash or 0) }}</div>
+    <div class="text-[10px] text-slate-500">bucket + emergency surplus over floor</div>
+  </div>
+</div>
+
+{# ---------- CFO brief ---------- #}
+{% if cfo %}
+<div class="bg-slate-900 text-white rounded-lg p-3 mb-4">
+  <div class="text-xs text-slate-300 font-semibold mb-1">🧑‍💼 BRIEF
+    {% if advice %}<span class="ml-2 px-1.5 py-0.5 rounded text-[10px] {% if advice.used_model %}bg-indigo-600{% else %}bg-slate-600{% endif %}">{{ advice.provider }}{% if advice.used_model %} · AI{% else %} · deterministic{% endif %}</span>{% endif %}
+  </div>
+  <div class="text-sm font-semibold">{{ cfo.headline }}</div>
+</div>
+
+{% set pc = {'HIGH':'red','MED':'amber','LOW':'slate','INFO':'blue'} %}
+<div class="space-y-2 mb-4">
+{% for s in cfo.advice %}
+{% set c = pc.get(s.priority, 'slate') %}
+<div class="border rounded-lg p-3 bg-white flex items-start gap-2">
+  <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-{{ c }}-100 text-{{ c }}-800 shrink-0">{{ s.priority }}</span>
+  <div class="text-sm"><span class="text-[10px] text-slate-400 uppercase">{{ s.category }}</span><div>{{ s.text }}</div></div>
+</div>
+{% endfor %}
+</div>
+{% endif %}
+
+{# ---------- this month's allocation ---------- #}
+{% if allocation and allocation.this_month and allocation.this_month.plan %}
+<div class="bg-white border rounded-lg p-3 mb-4">
+  <div class="text-xs font-semibold text-slate-700 mb-2">💸 This month by your own rules (Rs {{ "{:,.0f}".format(allocation.this_month.available) }})</div>
+  {% for p in allocation.this_month.plan %}
+  <div class="text-sm flex justify-between border-b last:border-0 py-1"><span class="font-semibold">{{ p.bucket }}</span><span>Rs {{ "{:,.0f}".format(p.amount) }}</span></div>
+  {% endfor %}
+  <div class="text-[11px] text-slate-500 mt-2">Priority: {% for pr in allocation.this_month.priorities %}{{ pr }} {% endfor %}</div>
+</div>
+{% endif %}
+
+{# ---------- opportunity fund (Rule #57) ---------- #}
+{% if fund %}
+<div class="bg-white border rounded-lg p-3 mb-4">
+  <div class="text-xs font-semibold text-slate-700 mb-1">💎 Opportunity Fund
+    {% if fund.deploy_allowed %}<span class="ml-2 px-1.5 py-0.5 rounded text-[10px] bg-green-100 text-green-800">forward-test gate met</span>
+    {% else %}<span class="ml-2 px-1.5 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800">paper only</span>{% endif %}
+  </div>
+  <div class="text-[11px] text-slate-500 mb-2">forward-test gate {{ 'met' if fund.gate_met else 'not met' }} · bucket Rs {{ "{:,.0f}".format(fund.opportunity_balance or 0) }} · {{ fund.counts|shown_counts }}</div>
+  {% if fund.recs %}
+  <div class="space-y-1">
+  {% for r in fund.recs[:8] %}
+  <div class="text-sm flex items-center gap-2 border-b last:border-0 py-1">
+    <span class="font-semibold w-24">{{ r.symbol }}</span>
+    <span class="px-1.5 py-0.5 rounded text-[10px] {% if r.paper_only %}bg-slate-100 text-slate-600{% else %}bg-green-100 text-green-800{% endif %}">{{ r.action|shown }}</span>
+    <span class="text-[11px] text-slate-500">{{ r.reason }}</span>
+  </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ---------- Market Intelligence (awareness layer — Rule #65: no prediction) ---------- #}
+{% if intel %}
+<div class="bg-white border rounded-lg p-3 mb-4">
+  <div class="text-xs font-semibold text-slate-700 mb-1">📡 Market Intelligence — which news touches which of YOUR stocks
+    <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">awareness only · no prediction</span>
+  </div>
+  <div class="text-[11px] text-slate-500 mb-2">{{ intel.events_count }} public events · {{ intel.action_counts|shown_counts }}</div>
+
+  {% set dq = intel.data_quality or {} %}
+  {% if dq and (dq.holdings_ok == false or dq.news_ok == false) %}
+  <div class="text-[11px] bg-amber-50 border border-amber-200 text-amber-800 rounded px-2 py-1 mb-2">
+    ⚠ Data incomplete —{% if dq.holdings_ok == false %} holdings load failed (verify against your broker){% endif %}{% if dq.news_ok == false %} news fetch failed{% endif %}. Treat alerts as partial.
+  </div>
+  {% endif %}
+
+  {% set ra = (intel.brief.risk_alerts if intel.brief else []) %}
+  {% if ra %}
+  <div class="text-[11px] font-semibold text-red-700 mb-1">🚨 Needs attention</div>
+  <div class="space-y-1 mb-2">
+  {% for a in ra[:6] %}
+    <div class="text-sm flex items-start gap-2 border-b last:border-0 py-1">
+      <span class="px-1.5 py-0.5 rounded text-[10px] bg-red-100 text-red-800">{{ a.impact_level }}</span>
+      <span class="font-semibold w-24">{{ a.symbol or '—' }}</span>
+      <span class="text-[11px] text-slate-600">{{ a.why }}</span>
+    </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+
+  {% set rv = (intel.brief.items_requiring_review if intel.brief else []) %}
+  {% if rv %}
+  <div class="text-[11px] font-semibold text-amber-700 mb-1">🔍 Review / verify</div>
+  <div class="space-y-1 mb-2">
+  {% for r in rv[:6] %}
+    <div class="text-sm flex items-center gap-2 border-b last:border-0 py-1">
+      <span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-100 text-amber-800">{{ r.action }}</span>
+      <span class="font-semibold w-24">{{ r.symbol or '—' }}</span>
+      <span class="text-[11px] text-slate-500">{{ r.category }}{% if r.affected_sector %} · {{ r.affected_sector }}{% endif %}</span>
+    </div>
+  {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if not ra and not rv %}
+  <div class="text-[11px] text-slate-500">No holding-level alerts today — only monitor/info events.</div>
+  {% endif %}
+
+  {% set ss = (intel.brief.sector_summary if intel.brief else []) %}
+  {% if ss %}
+  <div class="text-[10px] text-slate-400 mt-1">Sectors with events:
+    {% for s in ss %}<span class="inline-block mr-1">{{ s.sector }}({{ s.events_count }}){% if not loop.last %},{% endif %}</span>{% endfor %}
+  </div>
+  {% endif %}
+  {% if intel.unmapped_count and intel.unmapped_count > 0 %}
+  <div class="text-[10px] text-slate-400 mt-1">Unmapped holdings (no sector, {{ [intel.unmapped_weight_pct, 100] | min }}% wt): {{ intel.unmapped_holdings | join(", ") }}</div>
+  {% endif %}
+  <p class="text-[10px] text-slate-400 mt-1">Information only. It shows which news touches which of your stocks and predicts nothing. {{ intel.generated }} IST</p>
+</div>
+{% endif %}
+
+{% if benchmark and benchmark.alpha_pct is not none %}
+<div class="bg-white border rounded-lg p-3 mb-4">
+  <div class="text-xs font-semibold text-slate-700 mb-1">📊 Your stocks compared with an index fund
+    <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">measurement · monthly · no predictions</span>
+    <span class="ml-1 text-[10px] text-slate-400">— review monthly, not daily</span>
+  </div>
+  <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+    <span>Portfolio <b>{{ benchmark.portfolio_return_pct }}%</b></span>
+    <span>vs index ({{ benchmark.benchmark_symbol }}) <b>{{ benchmark.benchmark_return_pct }}%</b></span>
+    <span class="px-1.5 py-0.5 rounded text-[10px] {{ 'bg-green-100 text-green-800' if benchmark.alpha_pct >= 0 else 'bg-amber-100 text-amber-800' }}">alpha {{ benchmark.alpha_pct }}% ({{ benchmark.basis }})</span>
+  </div>
+  <div class="text-[11px] text-slate-500 mt-1">{{ benchmark.verdict }}</div>
+  <div class="text-[10px] text-slate-400 mt-1">{{ benchmark.caveat }} · {{ benchmark.generated }} IST</div>
+</div>
+{% endif %}
+
+<p class="text-[11px] text-slate-400 mt-3">{{ cockpit.note }} · {{ cockpit.generated }} IST{% if advice %} · {{ advice.reason }}{% endif %}</p>
+{% endif %}
+{% endblock %}

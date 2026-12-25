@@ -1,0 +1,15 @@
+{
+  "updated_at": "2026-01-01T09:00:00",
+  "history": [
+    {
+      "month": "2026-01",
+      "salary": 50000.0,
+      "freelance": 0.0,
+      "note": "example - update monthly"
+    }
+  ],
+  "sip": {
+    "amount": 5000.0,
+    "stepup_pct": 10.0
+  }
+}

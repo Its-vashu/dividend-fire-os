@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Buzz — Dividend FIRE{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Buzz — known-event radar</h1>
+<p class="text-sm text-slate-500 mb-3"><b>What's happening</b> in the market and on your holdings (earnings, buy-backs, ex-dividend dates, corporate actions, RBI/Fed). <b>Awareness, not prediction</b> — no "up/down tomorrow" calls, ever.</p>
+
+{% if not data %}
+  <div class="bg-yellow-50 border border-yellow-200 rounded p-4 text-sm">No radar data yet. Run <code>python engines/data/event_radar.py</code> to build it.</div>
+{% else %}
+
+<!-- honesty banner -->
+<div class="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 text-xs text-blue-900">
+  <b>These are only KNOWN events</b> (calendared/announced). Direction is always <b>UNKNOWN</b> — this tells you <i>what</i> is happening, NOT where the price will go. News/events are usually already in the price — don't bet on them.
+</div>
+
+<div class="flex flex-wrap gap-2 mb-4 text-sm">
+  <div class="bg-white border rounded-lg px-3 py-2">For trading day: <b>{{ data.for_trading_day }}</b></div>
+  <div class="bg-white border rounded-lg px-3 py-2 text-slate-500">generated {{ data.generated }}</div>
+  <div class="bg-white border rounded-lg px-3 py-2 text-slate-500">{{ data.universe_size }} stocks scanned</div>
+  {% if data.held_count %}<div class="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">⭐ {{ data.held_count }} on YOUR holdings</div>{% endif %}
+</div>
+
+{% if data.is_stale %}
+<div class="bg-red-50 border border-red-200 rounded p-2 mb-4 text-xs text-red-700">⚠️ This radar is out of date (for {{ data.for_trading_day }}). Run <code>python engines/data/event_radar.py</code> to refresh it.</div>
+{% endif %}
+
+<!-- stock events -->
+<h2 class="text-lg font-bold mb-2">Stock events</h2>
+{% set se = data.stock_events or [] %}
+{% if not se %}
+  <p class="text-sm text-slate-500 mb-5">No stock-level known events — a quiet day.</p>
+{% else %}
+<div class="space-y-2 mb-5">
+  {% for e in se %}
+  <div class="border rounded-lg p-3 {{ 'bg-amber-50 border-amber-200' if e.held else 'bg-white' }}">
+    <div class="flex items-center justify-between flex-wrap gap-1">
+      <div class="font-semibold">{{ '⭐ ' if e.held else '' }}{{ e.symbol }}
+        <span class="text-xs font-normal text-slate-500">· {{ e.event_type|replace('_',' ') }} · {{ e.event_date }}</span>
+        {% if e.held %}<span class="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded ml-1">YOU HOLD</span>{% endif %}
+      </div>
+      <span class="text-[10px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded">direction: UNKNOWN</span>
+    </div>
+    <div class="text-sm text-slate-600 mt-1">{{ e.details }}</div>
+    {% if e.hinglish %}<div class="text-xs text-slate-400 mt-1">{{ e.hinglish }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- market events -->
+<h2 class="text-lg font-bold mb-2">Market / macro events</h2>
+{% set me = data.market_events or [] %}
+{% if not me %}
+  <p class="text-sm text-slate-500 mb-3">No macro events.</p>
+{% else %}
+<div class="space-y-2 mb-3">
+  {% for e in me %}
+  <div class="border rounded-lg p-3 bg-white">
+    <div class="font-semibold text-sm">{{ e.event_type|replace('_',' ') }} <span class="font-normal text-slate-500">· {{ e.event_date }}</span></div>
+    <div class="text-sm text-slate-600 mt-1">{{ e.details }}</div>
+    {% if e.source %}<div class="text-[11px] text-slate-400 mt-1">src: {{ e.source }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if data.data_gaps %}
+<div class="bg-slate-50 border rounded p-2 mt-3 text-xs text-slate-500">
+  <b>Data gaps (honest):</b>
+  <ul class="list-disc ml-5 mt-1">{% for g in data.data_gaps %}<li>{{ g }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<p class="text-xs text-slate-400 mt-3">Source: event_radar (NSE corporate actions/board meetings + policy calendar). Known events only — never a buy/sell or direction call. Paper-only (see docs/PRINCIPLES_GLOSSARY.md).</p>
+{% endif %}
+{% endblock %}
