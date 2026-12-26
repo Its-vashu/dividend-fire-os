@@ -90,35 +90,35 @@ def score_quality(*, cash_conv=None, accrual=None, fcf_positive=None,
     if cash_conv is not None:
         have += 1
         if cash_conv >= CASH_CONV_GOOD:
-            greens.append(f"cash conversion {cash_conv} (profit cash mein convert ho raha)")
+            greens.append(f"cash conversion {cash_conv} (the profit arrives as cash)")
         elif cash_conv < CASH_CONV_BAD:
-            concerns.append(f"cash conversion sirf {cash_conv} — profit cash nahi ban raha (accrual rot)")
+            concerns.append(f"cash conversion only {cash_conv}: the profit does not arrive as cash")
 
     if accrual is not None:
         have += 1
         if accrual > ACCRUAL_BAD:
-            concerns.append(f"accrual ratio {accrual} — earnings cash se nahi, accounting se")
+            concerns.append(f"accrual ratio {accrual}: earnings come from accounting, not from cash")
         elif accrual <= 0:
-            greens.append("accruals negative — earnings cash-backed (high quality)")
+            greens.append("accruals negative, so earnings are backed by cash")
 
     if fcf_positive is not None:
         have += 1
         if fcf_positive:
             greens.append("free cash flow positive")
         else:
-            concerns.append("free cash flow NEGATIVE — cash jal raha hai")
+            concerns.append("free cash flow negative: the company uses more cash than it makes")
 
     if icr is not None:
         have += 1
         if icr >= ICR_SAFE:
             greens.append(f"interest coverage {icr}x (comfortable)")
         elif icr < ICR_STRESS:
-            concerns.append(f"interest coverage sirf {icr}x — debt-servicing stress")
+            concerns.append(f"interest coverage only {icr}x: interest is hard to pay")
 
     if debt_chg_pct is not None:
         have += 1
         if debt_chg_pct > DEBT_RISE_BAD * 100:
-            concerns.append(f"total debt +{debt_chg_pct}% — tezi se badh raha")
+            concerns.append(f"total debt +{debt_chg_pct}%, rising fast")
         elif debt_chg_pct < -10:
             greens.append(f"debt {debt_chg_pct}% (de-leveraging)")
 
@@ -186,7 +186,7 @@ def analyze_symbol(symbol: str) -> dict:
     if financial:
         # Bank/NBFC/insurer: cash-flow + debt ratios don't apply — only the profit trend does.
         cc = ac = fcf_pos = icr = dchg = None
-        note = "Financial co — cash-flow/debt ratios apply nahi hote; sirf earnings-trend dekha"
+        note = "Bank, lender or insurer: cash-flow and debt ratios do not apply, so only the profit trend is checked"
     else:
         ocf = _row(cf, "Operating Cash Flow", 1)
         pat = _row(inc, "Net Income", 1)
@@ -236,10 +236,10 @@ def build(symbols: list = None, write: bool = True) -> dict:
         "count": len(rows),
         "red_flags": [r["symbol"] for r in rows if r.get("label") == "RED_FLAG"],
         "rows": rows,
-        "lesson": ("Profit number jhooth bol sakta hai — cash nahi. Cash conversion (OCF/PAT), "
-                   "accruals, FCF, interest-coverage, debt-trend dekho. Har naam ke saath uske "
-                   "'concerns' bhi dikhte hain. Diagnostic, prediction nahi (Rule #65). "
-                   "yfinance statements flaky — confidence% = kitna data mila."),
+        "lesson": ("A profit figure can mislead; cash is harder to fake. This looks at cash conversion "
+                   "(OCF/PAT), accruals, free cash flow, interest coverage and debt, and lists the "
+                   "concerns for each company. It describes past accounts and predicts nothing. "
+                   "The free data has gaps: confidence % says how much of it was found."),
     }
     if write:
         write_json(output_path("earnings_quality.json", "reports"), out)

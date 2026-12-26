@@ -1,7 +1,9 @@
 """
 Tests for the demo (scripts/demo.py): the made-up data is complete, a demo run fills the main
-pages without touching the project folder, and no page tells the reader to buy or sell.
+pages without touching the project folder, every page is in English and no page tells the reader
+to buy or sell.
 """
+import ast
 import json
 import os
 import signal
@@ -15,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from app.tests.plain_wording import trade_wording, visible_text
+from app.tests.plain_wording import hindi_words, trade_wording, visible_text
 from engines.scanning.holdings_calendar import HORIZON_DAYS
 from shared.plain_words import SHOWN
 
@@ -124,6 +126,7 @@ def test_a_demo_run_fills_the_main_pages_and_leaves_the_project_alone(tmp_path):
             html = reply.read().decode("utf-8")
             assert "Dividend FIRE" in html, page
             assert trade_wording(visible_text(html)) == [], page
+            assert hindi_words(visible_text(html)) == [], page
     finally:
         demo.send_signal(signal.SIGTERM)
         demo.wait(timeout=30)
@@ -138,6 +141,31 @@ def test_no_template_tells_the_reader_to_trade():
     found = {t.name: trade_wording(visible_text(t.read_text(encoding="utf-8"))) for t in templates}
     assert {name: words for name, words in found.items() if words} == {}
     assert trade_wording("\n".join(SHOWN.values())) == []
+
+
+def test_every_template_is_in_english():
+    templates = sorted((ROOT / "app" / "templates").rglob("*.html"))
+    found = {t.name: hindi_words(visible_text(t.read_text(encoding="utf-8"))) for t in templates}
+    assert {name: words for name, words in found.items() if words} == {}
+
+
+@pytest.mark.parametrize("engine", [
+    "engines/analysis/dividend_safety.py",        # reasons on /risk
+    "engines/analysis/earnings_quality.py",       # strengths and concerns on /lessons
+    "engines/intelligence/portfolio_impact.py",   # "why" lines on the home page
+    "engines/prediction/deep_verify.py",          # source notes on /verify
+])
+def test_the_reasons_from_the_engines_are_in_english(engine):
+    """The demo shows only some of the reasons, so all texts in the code are read."""
+    tree = ast.parse((ROOT / engine).read_text(encoding="utf-8"))
+    texts = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    assert len(texts) > 50
+    assert {t: hindi_words(t) for t in texts if hindi_words(t)} == {}
+
+
+def test_the_language_check_finds_hindi_and_lets_english_pass():
+    assert hindi_words("Yeh entry save nahi hui") == ["nahi", "yeh"]
+    assert hindi_words("Type 0 for bonus shares, or ask me to do it") == []
 
 
 @pytest.mark.parametrize("text", [

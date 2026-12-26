@@ -1,5 +1,8 @@
 """
-Finds wording that tells a reader to trade, or that sells the dip idea as proven.
+Two checks for the text a reader sees.
+
+trade_wording() finds wording that tells a reader to trade, or that sells the dip idea as proven.
+hindi_words() finds Hindi words in Latin letters, because the dashboard is in English.
 
 The pages show facts and states ("Outside your limits", "18% below its 52-week high"). Buy or
 sell calls on named shares are regulated in India, and the dip idea was tested and falsified.
@@ -15,7 +18,6 @@ ALLOWED = (
     r"not a (?:buy|sell)[\w /-]*",
     r"buy[- ]and[- ]hold|buy-?&-?hold",
     r"no validated edge|not validated",
-    r"khareedo/becho, yahan bhi update",
 )
 
 TRADE_WORDING = (
@@ -28,12 +30,19 @@ TRADE_WORDING = (
     r"(?i:\b(?:mat becho|bech do|becho|kharid(?:o| lo)|abhi le lo)\b)",
 )
 
+# Common Hindi words that are not English words too ("me", "to" and "ho" would find English text).
+HINDI_WORDS = frozenset("""
+    hai hain nahi nahin karo karke kar karna ka ki ke ko mein sirf aur abhi kab kya kitne kitna
+    jodo hatao likho dekho dekha dubara yeh ye tum tumhara apna apne apni aapki wala wali jab agar
+    phir theek galat raha rahi hua gaya kam zyada thoda saal pichle kamai ya sakta sakte jaankari
+""".split())
+
 
 def visible_text(page: str) -> str:
     """What a reader sees: text plus tooltips, placeholders and confirm questions."""
     page = re.sub(r"(?s)\{#.*?#\}|<!--.*?-->|<(script|style)\b.*?</\1>", " ", page)
     page = re.sub(r"(?s)\{%.*?%\}|\{\{.*?\}\}", " ", page)
-    shown_attributes = re.findall(r'(?:title|placeholder|aria-label|alt|hx-confirm)="([^"]*)"', page)
+    shown_attributes = re.findall(r'(?:title|placeholder|aria-label|alt|hx-confirm|data-confirm)="([^"]*)"', page)
     text = re.sub(r"<[^>]+>", "\n", page) + "\n" + "\n".join(shown_attributes)
     return html.unescape(re.sub(r"[ \t]+", " ", text))
 
@@ -48,3 +57,8 @@ def trade_wording(text: str) -> list:
             around = text[max(0, m.start() - 40):m.end() + 40]
             found.append(" ".join(around.split()))
     return found
+
+
+def hindi_words(text: str) -> list:
+    """The Hindi words in `text`, each one once."""
+    return sorted(HINDI_WORDS.intersection(re.findall(r"[a-z]+", text.lower())))

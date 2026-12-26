@@ -293,27 +293,27 @@ def _money(x):
 #   Forgiving input — the user may not be a developer and may type on a phone, often
 #   pasting straight out of the broker app ("Rs 1,234.00"). The HTTP layer cleans
 #   that up; the store's validation stays strict. A rejected value comes back with a
-#   plain-Hinglish reason AND the typed values — never a silent redirect that looks
+#   plain-English reason AND the typed values — never a silent redirect that looks
 #   like the button is broken.
 
 UNKNOWN = "UNKNOWN"
 
-# Plain-Hinglish reasons, keyed by a short code carried in the redirect URL. Codes
+# Plain-English reasons, keyed by a short code carried in the redirect URL. Codes
 # (not free text) travel in the URL so nothing user-supplied is ever echoed back as
 # a message, and so tests can assert on a stable key.
 PORTFOLIO_ERRORS = {
-    "symbol":  "Stock ka naam khaali hai. Symbol likho — jaise RECLTD, ITC, COALINDIA.",
-    "number":  "Qty aur buy price sirf number me likho. Qty poora number ho (20 — 20.5 nahi), "
-               "price aise: 350.50",
-    "qty":     "Qty kam se kam 1 honi chahiye. 0 ya minus nahi chalega.",
-    "price":   "Buy price minus nahi ho sakta. Free/bonus shares hain to 0 likho.",
-    "date":    "Buy date aise likho: 2026-05-21 (saal-mahina-din). Yaad nahi to khaali chhod do.",
-    "gtt":     "GTT me sirf number likho — jaise 450 — ya khaali chhod do.",
-    "missing": "Yeh holding list me mili hi nahi. Shayad pehle hi delete ho chuki hai — page reload karo.",
-    "corrupt": "holdings.json abhi padhi nahi ja rahi, isliye SAFETY ke liye kuch bhi save nahi kiya gaya. "
-               "Pehle file restore karo — tab tak koi bhi change save nahi hoga.",
-    "other":   "Yeh entry save nahi hui. Tumhari typed values form me waise hi padi hain — "
-               "theek karke dubara Save karo.",
+    "symbol":  "The stock symbol is empty. Type one, for example RECLTD, ITC or COALINDIA.",
+    "number":  "Use numbers only for the shares and the price. Shares must be a whole number "
+               "(20, not 20.5), and a price looks like 350.50.",
+    "qty":     "You need at least 1 share. Zero and negative numbers do not work.",
+    "price":   "The buy price cannot be negative. For free or bonus shares, type 0.",
+    "date":    "Write the buy date as year-month-day, like 2026-05-21, or leave it empty.",
+    "gtt":     "Use only a number for the GTT, for example 450, or leave it empty.",
+    "missing": "This holding is not in the list. It may be deleted already, so reload the page.",
+    "corrupt": "holdings.json cannot be read, so nothing was saved, to keep your data safe. "
+               "Restore the file first. No change can be saved until then.",
+    "other":   "This entry was not saved. What you typed is still in the form, so correct it "
+               "and save again.",
 }
 
 
@@ -362,6 +362,14 @@ def _portfolio_as_of(raw):
         return str(raw)
 
 
+def _local_time(raw) -> str:
+    """'2026-09-11T10:27:52+00:00' -> '11-Sep 15:57' on a computer set to Indian time."""
+    try:
+        return datetime.fromisoformat(str(raw)).astimezone().strftime("%d-%b %H:%M")
+    except ValueError:
+        return str(raw or "")
+
+
 def _rebuild_state() -> dict:
     """What the page shows about the LAST/CURRENT plan rebuild. Reads only.
 
@@ -389,6 +397,7 @@ def _rebuild_state() -> dict:
         "running": bool(lock),
         "started_at": (lock or {}).get("started_at"),
         "last": last,
+        "last_at": _local_time(last.get("ended_at") or last.get("started_at")) if isinstance(last, dict) else "",
         "failed_ids": failed,
     }
 
@@ -517,7 +526,7 @@ def portfolio_add(symbol: str = Form(...), qty: str = Form(...), buy_avg: str = 
     except ValueError as e:
         log.warning("portfolio add rejected: %s", e)
         return _portfolio_redirect(err=_portfolio_err_code(e), form=typed)
-    return _portfolio_redirect(ok="%s add ho gaya" % hs.normalize_symbol(symbol))
+    return _portfolio_redirect(ok="%s added" % hs.normalize_symbol(symbol))
 
 
 @router.post("/portfolio/update/{lot_id}", include_in_schema=False)
@@ -537,7 +546,7 @@ def portfolio_update(lot_id: int, qty: str = Form(...), buy_avg: str = Form(...)
     except ValueError as e:
         log.warning("portfolio update rejected: %s", e)
         return _portfolio_redirect(err=_portfolio_err_code(e), form=typed)
-    return _portfolio_redirect(ok="Change save ho gaya")
+    return _portfolio_redirect(ok="Change saved")
 
 
 @router.post("/portfolio/delete/{lot_id}", include_in_schema=False)
@@ -553,7 +562,7 @@ def portfolio_delete(lot_id: int):
     except ValueError as e:
         log.warning("portfolio delete rejected: %s", e)
         return _portfolio_redirect(err=_portfolio_err_code(e))
-    return _portfolio_redirect(ok="%s delete ho gaya" % ((gone or {}).get("symbol") or "Holding"))
+    return _portfolio_redirect(ok="%s deleted" % ((gone or {}).get("symbol") or "Holding"))
 
 
 @router.post("/portfolio/rebuild", include_in_schema=False)
@@ -574,12 +583,12 @@ def portfolio_rebuild():
 
     def _run():
         try:
-            rb.rebuild(reason="portfolio edit se")
+            rb.rebuild(reason="portfolio edit")
         except Exception:  # pragma: no cover - the artifact records real step failures
             log.exception("background rebuild crashed")
 
     threading.Thread(target=_run, name="portfolio-rebuild", daemon=True).start()
-    return _portfolio_redirect(ok="Plan dubara ban raha hai - niche status dekho")
+    return _portfolio_redirect(ok="Updating the other pages. The status is below.")
 
 
 @router.post("/portfolio/refresh-prices", include_in_schema=False)

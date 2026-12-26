@@ -117,11 +117,11 @@ def price_reconcile(yf_px, nse_px, agree_pct: float = PRICE_AGREE_PCT,
     (Rule #66 #2). FACT only when both sources exist AND agree within agree_pct."""
     if yf_px is None and nse_px is None:
         return {"diff_pct": None, "confidence": "NONE", "label": "NO PRICE",
-                "agree": False, "note": "dono source fail — price unknown"}
+                "agree": False, "note": "neither source has a price"}
     if yf_px is None or nse_px is None:
         have = "yfinance" if yf_px is not None else "NSE EOD (jugaad)"
         return {"diff_pct": None, "confidence": "LOW", "label": "CLAIM (1 source)",
-                "agree": False, "note": f"sirf {have} mila — 2nd source nahi"}
+                "agree": False, "note": f"only {have} has a price, there is no second source"}
     yf_px, nse_px = float(yf_px), float(nse_px)
     base = (yf_px + nse_px) / 2.0
     diff = abs(yf_px - nse_px) / base * 100 if base else 0.0
@@ -235,7 +235,7 @@ def fundamentals_flags(info: dict) -> dict:
         "payout_pct": round(payout_pct, 0) if payout_pct is not None else None,
         "debt_to_equity": round(de, 0) if de is not None else None,
         "flags": flags,
-        "label": "CLAIM (yfinance single-source — Screener pe cross-check real-money ke liye)",
+        "label": "CLAIM (yfinance only, so compare with Screener before you rely on it)",
     }
 
 

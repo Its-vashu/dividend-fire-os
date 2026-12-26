@@ -31,7 +31,7 @@ The demo needs no internet once the packages are installed. It runs in its own t
 
 ![Expected dividends for each month of the year, demo data](docs/screenshots/demo_dividend_calendar.png)
 
-Most of the dashboard is in English. Some hints and parts of the portfolio page are in Hinglish (Hindi in Latin letters).
+The dashboard is in English. Event notes, the optional Telegram brief and the mobile app still mix in some Hinglish (Hindi in Latin letters).
 
 ## Use it with your own numbers
 
@@ -49,6 +49,10 @@ uvicorn app.main:app --port 8001
 ```
 
 Open <http://localhost:8001> — the first visit asks you to set a password (PBKDF2-hashed, stored locally, never transmitted).
+
+You can also add, change and delete holdings on the portfolio page instead of editing `holdings.json`:
+
+![The portfolio page with the form to add a holding, demo data](docs/screenshots/demo_portfolio.png)
 
 The pages start mostly empty: they show results the engines wrote to `outputs/`, and a fresh clone has only six research result files there. Run single engines to fill them (they download free market data), for example:
 

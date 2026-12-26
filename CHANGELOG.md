@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The dashboard is in English.** The portfolio page, its messages, and the reasons on the home,
+  risk, lessons and verify pages were in Hinglish. Tests now check the pages for it. Event notes,
+  the Telegram brief and the mobile app still mix in some Hinglish.
+
+### Fixed
+
+- The portfolio page shows the time of the last update in your own time zone, not as a raw UTC
+  timestamp.
+- The engine registry holds 68 engines; this file said 61.
+
 ## [0.1.0] - 2026-12-25
 
 First tagged version: a local-first, paper-only "Dividend FIRE operating system"
@@ -37,7 +49,7 @@ producible evidence artifact.
 - **Per-stock SIP allocator** (`engines/allocation/sip_allocator.py`) — a
   whole-share split of the monthly SIP built only from earned factors (yield / low-vol /
   low-drawdown; growth and momentum excluded per the factor-ablation study).
-- **Drift-guarded engine registry.** 61 engines registered in
+- **Drift-guarded engine registry.** 68 engines registered in
   `shared/engine_registry.py` — one JSON artifact each, core vs best-effort
   criticality, freshness thresholds — with guards that keep registry ↔ cron ↔
   health monitoring from silently diverging.

@@ -159,7 +159,7 @@ def test_each_radar_trigger_independent():
     assert fcf["cut_radar"]["flag"] and any("FCF" in r for r in fcf["cut_radar"]["reasons"])
     eps = E.score_safety(payout_ratio=0.5, fcf_positive=True, eps_trend="DECLINING",
                          years_paid=8, cyclical="NEUTRAL")
-    assert eps["cut_radar"]["flag"] and any("profit gir" in r for r in eps["cut_radar"]["reasons"])
+    assert eps["cut_radar"]["flag"] and any("profit falling" in r for r in eps["cut_radar"]["reasons"])
     cut = E.score_safety(payout_ratio=0.5, fcf_positive=True, eps_trend="GROWING",
                          years_paid=8, cut_in_last_2y=True, cyclical="NEUTRAL")
     assert cut["cut_radar"]["flag"] and any("CUT" in r or "cut" in r for r in cut["cut_radar"]["reasons"])

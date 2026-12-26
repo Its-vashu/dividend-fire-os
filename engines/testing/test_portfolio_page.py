@@ -21,7 +21,7 @@ WHAT IT LOCKS
    wrong row, or two rows, is how a portfolio silently becomes wrong.
 5. REJECTION IS SILENT NO LONGER — an empty symbol, a zero/negative/fractional
    qty, or a non-numeric price is refused, holdings.json is left BYTE-IDENTICAL,
-   and the redirect carries a plain-Hinglish reason plus the typed values so
+   and the redirect carries a plain-English reason plus the typed values so
    the form can come back filled in. The old handlers swallowed the ValueError
    into a log line and redirected to a blank form: from the owner's side the
    button simply did nothing.
@@ -57,10 +57,12 @@ import pytest  # noqa: E402
 from shared import holdings_store as hs  # noqa: E402
 from shared import live_prices as lp  # noqa: E402
 
+from app.tests.plain_wording import hindi_words, visible_text  # noqa: E402
 from app.routes import (  # noqa: E402
     PORTFOLIO_ERRORS,
     page_portfolio,
     UNKNOWN,
+    _local_time,
     _num_input,
     _portfolio_view,
     portfolio_add,
@@ -300,7 +302,7 @@ def test_delete_confirms_with_enough_detail_to_identify_the_row(monkeypatch):
     joined = " ".join(msgs)
     for token in ("25", "Paytm", "10", "Groww", "405.25", "300.00"):
         assert token in joined, f"confirm text does not identify the lot: {token!r} missing"
-    assert all("hamesha ke liye" in m for m in msgs), "must say the delete is permanent"
+    assert all("for good" in m for m in msgs), "must say the delete is permanent"
 
 
 # ---------------------------------------------------------------------------
@@ -428,7 +430,7 @@ def test_an_unpriced_holding_is_excluded_from_the_headline_totals(monkeypatch):
     assert "DEADCO" in view["unpriced_symbols"]
 
     body = text_of(render(view))
-    assert "is total me nahi joda" in body   # the exclusion is stated, not hidden
+    assert "not in this total" in body   # the exclusion is stated, not hidden
     assert "DEADCO" in body
 
 
@@ -451,7 +453,7 @@ def test_no_holdings_at_all_renders_without_dividing_by_zero():
     assert view["lots"] == []
     assert view["totals"]["pnl_pct"] == 0
     body = text_of(render(view))
-    assert "Abhi koi holding nahi hai" in body
+    assert "No holdings yet" in body
 
 
 def test_price_timestamp_is_human_readable(monkeypatch):
@@ -469,7 +471,7 @@ def test_page_says_plainly_that_this_file_is_what_everything_is_built_from(monke
     prices(monkeypatch, {"ITC": 261.45})
     body = text_of(render(_portfolio_view()))
     assert "holdings.json" in body
-    assert "base hai" in body                  # "yeh list hi poore system ki base hai"
+    assert "built on this list" in body
 
 
 def test_every_holding_shows_symbol_qty_avg_value_and_broker(monkeypatch):
@@ -488,8 +490,8 @@ def test_add_and_edit_controls_are_labelled_not_just_placeholders(monkeypatch):
     seed({"symbol": "ITC", "qty": 25, "buy_avg": 405.25, "broker": "Paytm"})
     prices(monkeypatch, {"ITC": 261.45})
     html = render(_portfolio_view())
-    for label in ("Stock ka symbol", "Kitne share", "Ek share kitne ka pada",
-                  "Kaunsa broker", "Kab khareeda"):
+    for label in ("Stock symbol", "How many shares", "Average price per share",
+                  "Broker", "Buy date"):
         assert label in html, f"unlabelled field: {label}"
 
 
@@ -513,6 +515,49 @@ def test_page_never_offers_to_trade():
     import re
     for action in re.findall(r'<form[^>]*action="([^"]*)"', html):
         assert action.startswith("/portfolio/"), f"form posts outside the page: {action}"
+
+
+def test_the_page_and_its_messages_are_in_english(monkeypatch):
+    """Everyone who opens the page should be able to read it, in every state it can be in."""
+    empty = render(_portfolio_view())
+    seed({"symbol": "ITC", "qty": 25, "buy_avg": 405.25, "broker": "Paytm", "buy_date": "2026-02-10", "gtt": 450},
+         {"symbol": "DEADCO", "qty": 1, "buy_avg": 55.25})
+    prices(monkeypatch, {"ITC": 261.45})
+    view = _portfolio_view(err="qty")
+    view["rebuild"] = {"running": False, "last": {"ended_at": "2026-09-11", "counts": {"ok": 1, "failed": 1, "skipped": 1}},
+                       "failed_ids": ["networth"]}
+    filled = render(view)
+    view["rebuild"] = {"running": True, "last": None, "failed_ids": []}
+    running = render(view)
+
+    for page in (empty, filled, running):
+        assert hindi_words(visible_text(page)) == []
+    for code, message in PORTFOLIO_ERRORS.items():
+        assert hindi_words(message) == [], code
+
+
+def test_the_time_of_the_last_update_is_easy_to_read():
+    from datetime import datetime, timezone
+    raw = "2026-09-11T10:27:52+00:00"
+    here = datetime(2026, 9, 11, 10, 27, tzinfo=timezone.utc).astimezone()
+    assert _local_time(raw) == here.strftime("%d-%b %H:%M")      # the reader's own clock, not UTC
+    assert _local_time(None) == ""
+    assert _local_time("not a time") == "not a time"
+
+
+def test_one_share_is_not_called_shares(monkeypatch):
+    seed({"symbol": "ITC", "qty": 1, "buy_avg": 100}, {"symbol": "INFY", "qty": 2, "buy_avg": 100})
+    prices(monkeypatch, {"ITC": 110, "INFY": 110})
+    html = render(_portfolio_view())
+    assert "ITC — 1 share @" in html and "INFY — 2 shares @" in html
+
+
+def test_the_messages_after_a_save_are_in_english():
+    messages = [q(add(symbol="ITC", qty="5", buy_avg="100"))["ok"]]
+    lot = hs.load_lots()[0]["id"]
+    messages.append(q(update(lot, qty="6", buy_avg="100"))["ok"])
+    messages.append(q(portfolio_delete(lot))["ok"])
+    assert messages == ["ITC added", "Change saved", "ITC deleted"]
 
 
 # ---------------------------------------------------------------------------
@@ -545,11 +590,11 @@ def test_rebuild_button_is_not_offered_while_a_rebuild_is_already_running():
     i = html.index('id="rebuild-slot"')
     slot = html[i:html.index("</div>", i)]
     assert 'action="/portfolio/rebuild"' not in slot
-    assert "ban raha hai" in slot
+    assert "Updating the other pages" in slot
 
 
 def test_a_failed_rebuild_step_is_named_not_just_counted():
-    """'2 fail' is not something the user can act on; 'goal_timeline, networth' is. And the
+    """'2 failed' is not something the user can act on; 'goal_timeline, networth' is. And the
     consequence has to be stated: those pages keep their OLD numbers (Rule #30)."""
     view = _portfolio_view()
     view["rebuild"] = {
@@ -563,7 +608,7 @@ def test_a_failed_rebuild_step_is_named_not_just_counted():
     i = html.index('id="rebuild-slot"')
     slot = html[i:html.index("</div>", html.index("</form>", i))]
     assert "goal_timeline" in slot and "networth" in slot
-    assert "purane" in slot, "must say the stale consequence, not just the failure"
+    assert "old numbers" in slot, "must say the stale consequence, not just the failure"
 
 
 def test_the_page_reads_the_outcome_and_the_sticky_values_out_of_the_url():
@@ -592,4 +637,4 @@ def test_an_unknown_error_code_in_the_url_shows_no_banner_rather_than_a_raw_code
              "headers": [], "query_string": b"err=not_a_real_code"}
     view = page_portfolio(Request(scope)).context["view"]
     assert view["error"] == ""
-    assert "Save nahi hua" not in text_of(render(view))
+    assert "Not saved" not in text_of(render(view))

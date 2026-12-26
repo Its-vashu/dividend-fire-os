@@ -10,7 +10,7 @@ PURE core (no network, fully unit-testable). For every event it answers:
   * what should I DO — and the honest verb set is ONLY:
         No Action | Monitor | Review | Verify | Needs Attention
     (never BUY / SELL / "price will rise" / "price will fall").
-  * WHY (a plain Hinglish reason, guard-checked).
+  * WHY (a plain reason, guard-checked).
 
 This module NEVER fetches data; market_intelligence.py feeds it normalized events.
 """
@@ -133,30 +133,30 @@ def classify_impact(category: str, scope: str, on_holding: bool, on_watchlist: b
 
 def build_why(event: dict, affected_holdings: list, affected_watchlist: list,
               affected_sector: str | None, impact_level: str, action: str) -> str:
-    """PURE -> a plain Hinglish reason. Guard-checked (Rule #65): explains RELEVANCE
+    """PURE -> a plain reason. Guard-checked (Rule #65): explains RELEVANCE
     only, never says price up/down. Raises DirectionClaimError if it ever would."""
     cat = (event.get("category") or "").replace("_", " ").title()
     scope = (event.get("scope") or "STOCK").upper()
     sym = event.get("symbol")
 
     if scope == "MARKET":
-        why = (f"Market-wide event ({cat}) — sabhi holdings pe ek-jaisa asar; "
-               f"sirf awareness ke liye, koi stock-level action nahi.")
+        why = (f"Market-wide event ({cat}). It touches all holdings alike, "
+               f"so it is shown for information only.")
     elif affected_holdings and action == "Needs Attention":
-        why = (f"{sym} aapki holding hai aur {cat} ek capital-preservation / income "
-               f"flag hai — ise dhyaan se dekhna zaroori (review).")
+        why = (f"You hold {sym}, and {cat} is a warning about your capital or income. "
+               f"Look at it closely.")
     elif affected_holdings:
-        why = (f"{sym} aapki holding hai; {cat} hua hai — evidence dekho aur "
-               f"position review/verify karo.")
+        why = (f"You hold {sym}. Event: {cat}. Check the source and what it means "
+               f"for your holding.")
     elif affected_watchlist:
-        why = (f"{sym} aapki watchlist pe hai; {cat} hua hai — note kar lo, "
-               f"Opportunity-Fund dip-watch ke liye relevant ho sakta.")
+        why = (f"{sym} is on your watchlist. Event: {cat}. Shown so that you know "
+               f"about it.")
     elif affected_sector:
-        why = (f"{cat} {affected_sector} sector se juda hai; aapki us sector me "
-               f"exposure ke hisaab se sirf monitor karo.")
+        why = (f"{cat} concerns the {affected_sector} sector. "
+               f"Shown for information only.")
     else:
-        why = (f"{cat} ek public event hai jo aapki holding/watchlist pe nahi — "
-               f"sirf jaankari ke liye.")
+        why = (f"{cat} is a public event about a stock you neither hold nor watch. "
+               f"Shown for information only.")
     return assert_no_direction_claims(why)
 
 

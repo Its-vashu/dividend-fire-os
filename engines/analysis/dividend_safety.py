@@ -3,7 +3,7 @@ DIVIDEND SAFETY SCORE + CUT RADAR — the dividend-cut RISK check.
 
 For a dividend-FIRE investor the biggest risk is NOT that a price drops — it's that a
 stock you DEPEND ON for income CUTS its dividend. This engine scores, per REAL holding,
-"kitna bharosa kar sakte ho ki yeh dividend continue rahega / cut nahi hoga":
+how far you can rely on the dividend being paid again:
 
   * a 0-100 Dividend SAFETY score
   * a 3-band human LABEL  SAFE (>=70) / MODERATE (45-69) / DANGER (<45)
@@ -193,14 +193,14 @@ def dividend_history_stats(ex_dates_values, today=None):
 # ----------------------------------------------------------------- pure sub-scorers
 def _payout_subscore(pr):
     if pr <= PAYOUT_GREAT:
-        return 100, "good", f"{round(pr*100)}% — bahut sustainable (<40%)"
+        return 100, "good", f"{round(pr*100)}% of earnings, very sustainable (<40%)"
     if pr <= PAYOUT_GOOD:
-        return 80, "good", f"{round(pr*100)}% — sustainable (<70%)"
+        return 80, "good", f"{round(pr*100)}% of earnings, sustainable (<70%)"
     if pr <= PAYOUT_STRETCH:
-        return 55, "ok", f"{round(pr*100)}% — thoda tight"
+        return 55, "ok", f"{round(pr*100)}% of earnings, a little tight"
     if pr <= PAYOUT_LIMIT:
-        return 30, "weak", f"{round(pr*100)}% — kamai ka lagbhag poora baant raha"
-    return 5, "danger", f"{round(pr*100)}% — apni kamai se ZYADA baant raha (unsustainable)"
+        return 30, "weak", f"{round(pr*100)}% of earnings, so nearly everything is paid out"
+    return 5, "danger", f"{round(pr*100)}% of earnings: it pays out more than it earns (unsustainable)"
 
 
 def _debt_subscore(icr, debt_chg_pct):
@@ -208,17 +208,17 @@ def _debt_subscore(icr, debt_chg_pct):
     if icr is None and debt_chg_pct is None:
         return None
     if icr is not None and icr < ICR_STRESS:
-        base, status, note = 20, "danger", f"interest coverage sirf {icr}x — debt-servicing stress"
+        base, status, note = 20, "danger", f"interest coverage only {icr}x: interest is hard to pay"
     elif icr is not None and icr < ICR_SAFE:
-        base, status, note = 55, "ok", f"interest coverage {icr}x — thoda dekhna"
+        base, status, note = 55, "ok", f"interest coverage {icr}x, worth watching"
     elif icr is not None:
         base, status, note = 90, "good", f"interest coverage {icr}x (comfortable)"
     else:
-        base, status, note = 65, "ok", "interest coverage unknown; debt-trend dekha"
+        base, status, note = 65, "ok", "interest coverage unknown, judged by the debt trend"
     if debt_chg_pct is not None and debt_chg_pct > DEBT_SURGE_PCT:
         base = min(base, 50)
         status = "weak" if status == "good" else status
-        note += f"; total debt +{debt_chg_pct}% (tezi se badh raha)"
+        note += f"; total debt +{debt_chg_pct}% (rising fast)"
     return base, status, note
 
 
@@ -233,7 +233,7 @@ def _history_subscore(years_paid, cut_in_last_2y, cagr_pct):
         base, status = 55, "ok"
     else:
         base, status = 35, "weak"
-    note = f"{years_paid} saal dividend"
+    note = f"{years_paid} {'year' if years_paid == 1 else 'years'} of dividends"
     # growth adjustment: rising dividend safer than flat/falling
     if cagr_pct is not None:
         if cagr_pct >= CAGR_STRONG:
@@ -249,15 +249,15 @@ def _history_subscore(years_paid, cut_in_last_2y, cagr_pct):
     if cut_in_last_2y:
         base = min(base, CUT_HISTORY_CAP)
         status = "danger"
-        note += "; pichle 2 saal mein dividend CUT hua"
+        note += "; dividend cut in the last 2 years"
     return base, status, note
 
 
 def _cyclicality_subscore(cls):
     if cls == "DEFENSIVE":
-        return 85, "ok", "defensive sector — dividend reasonably reliable"
+        return 85, "ok", "defensive sector, dividends are fairly reliable"
     if cls == "CYCLICAL":
-        return 45, "weak", "cyclical sector — dividend FMCG/utility se kam reliable"
+        return 45, "weak", "cyclical sector, dividends are less reliable than in consumer goods or utilities"
     return 65, "ok", "neutral sector"
 
 
@@ -303,19 +303,19 @@ def score_safety(*, payout_ratio=None, fcf_positive=None, eps_trend=None,
     if fcf_positive is None:
         _add("fcf_coverage", None)
     elif fcf_positive:
-        _add("fcf_coverage", (90, "good", "FCF positive — dividend afford kar sakta"))
+        _add("fcf_coverage", (90, "good", "free cash flow positive, so it can afford the dividend"))
     else:
-        _add("fcf_coverage", (15, "danger", "FCF NEGATIVE — dividend ke liye cash nahi"))
+        _add("fcf_coverage", (15, "danger", "free cash flow negative: no cash left for the dividend"))
     factors["fcf_coverage"]["value"] = fcf_positive
 
     # eps trend (reused)
     et = (eps_trend or "").upper()
     if et == "GROWING":
-        _add("eps_trend", (90, "good", "profit badh raha"))
+        _add("eps_trend", (90, "good", "profit growing"))
     elif et == "FLAT":
         _add("eps_trend", (65, "ok", "profit flat"))
     elif et == "DECLINING":
-        _add("eps_trend", (25, "weak", "profit gir raha — aage cut ka risk"))
+        _add("eps_trend", (25, "weak", "profit falling, which raises the risk of a cut"))
     else:
         _add("eps_trend", None)
     factors["eps_trend"]["value"] = eps_trend or None
@@ -336,7 +336,7 @@ def score_safety(*, payout_ratio=None, fcf_positive=None, eps_trend=None,
     elif cash_ok:
         _add("cash", (80, "ok", "cash buffer present"))
     else:
-        _add("cash", (40, "weak", "cash buffer patla"))
+        _add("cash", (40, "weak", "cash buffer is thin"))
     factors["cash"]["value"] = cash_ok
 
     # cyclicality (never dropped — always some sector signal)
@@ -347,8 +347,8 @@ def score_safety(*, payout_ratio=None, fcf_positive=None, eps_trend=None,
     # promoter pledge — ALWAYS unknown, weight 0, NEVER fabricated (Rule #1/#66)
     factors["promoter_pledge"] = {
         "value": None, "status": "unknown",
-        "source": "NONE (yfinance pledge nahi deta)",
-        "note": "unknown — Screener pe manually check karo",
+        "source": "NONE (yfinance has no pledge data)",
+        "note": "unknown, check it on Screener",
     }
 
     # final score (None if literally nothing scorable)
@@ -375,16 +375,16 @@ def score_safety(*, payout_ratio=None, fcf_positive=None, eps_trend=None,
     have = sum(1 for k in SCORABLE if factors.get(k, {}).get("status") != "unknown")
     confidence = round(have / len(SCORABLE) * 100)
 
-    # ---------------- CUT RADAR (separate signal, Hinglish reasons) ----------------
+    # ---------------- CUT RADAR (separate signal, plain reasons) ----------------
     reasons = []
     if payout_ratio is not None and payout_ratio > PAYOUT_LIMIT:
-        reasons.append(f"payout {round(payout_ratio*100)}% — apni kamai se zyada baant raha (unsustainable)")
+        reasons.append(f"payout {round(payout_ratio*100)}%: it pays out more than it earns (unsustainable)")
     if fcf_positive is False:
-        reasons.append("FCF negative — dividend ke liye cash nahi, debt/reserves se de raha")
+        reasons.append("free cash flow (FCF) negative: the dividend is paid from debt or reserves")
     if et == "DECLINING":
-        reasons.append("profit gir raha — aage cut ka risk")
+        reasons.append("profit falling, which raises the risk of a cut")
     if cut_in_last_2y:
-        reasons.append("pichle 2 saal mein dividend already cut hua")
+        reasons.append("dividend already cut in the last 2 years")
     n = len(reasons)
     radar = {"flag": n >= 1, "level": ("elevated" if n >= 2 else ("watch" if n == 1 else "none")),
              "reasons": reasons}
@@ -494,12 +494,12 @@ def analyze_symbol(symbol: str, eq_raw: dict = None, roadmap: dict = None) -> di
                 "cut_radar": {"flag": False, "level": "none", "reasons": []},
                 "confidence_pct": 0,
                 "factors": {"promoter_pledge": {"value": None, "status": "unknown",
-                                                 "source": "NONE (yfinance pledge nahi deta)",
-                                                 "note": "unknown — Screener pe check"}},
+                                                 "source": "NONE (yfinance has no pledge data)",
+                                                 "note": "unknown, check it on Screener"}},
                 "annual_dividend_basis": (round(float(annual_basis), 2)
                                           if annual_basis is not None else None),
                 "div_source": div_source,
-                "note": "no dividend — is lens ke scope ke bahar (DANGER nahi)"}
+                "note": "pays no dividend, so this check does not apply (it does not mean danger)"}
 
     # payout: DPS (canonical, cross-checked) / trailingEps (yfinance, single CLAIM-grade source)
     eps = info.get("trailingEps")
@@ -543,7 +543,7 @@ def analyze_symbol(symbol: str, eq_raw: dict = None, roadmap: dict = None) -> di
     if "payout_ratio" in f:
         f["payout_ratio"]["source"] = payout_src
         if f["payout_ratio"].get("status") == "unknown":
-            f["payout_ratio"]["note"] = ("payout unknown (EPS<=0 ya DPS nahi mila)"
+            f["payout_ratio"]["note"] = ("payout unknown (EPS is zero or negative, or no dividend per share was found)"
                                          if (eps is None or (eps is not None and eps <= 0))
                                          else "payout unknown")
     if "fcf_coverage" in f:
@@ -595,17 +595,17 @@ def build(symbols: list = None, write: bool = True) -> dict:
         "cut_radar": [r["symbol"] for r in rows if (r.get("cut_radar") or {}).get("flag")],
         "honesty": {
             "label": "DIVIDEND DURABILITY DIAGNOSTIC, NOT A PRICE FORECAST",
-            "note_en": ("Yeh batata hai dividend kitna SAFE/sustainable hai (payout, FCF, "
-                        "EPS, debt, history) — stock upar/neeche jayega yeh NAHI (Rule #65). "
-                        "Cut radar = cut ka risk badh raha. Sirf jaankari, salah nahi."),
-            "pledge_note_en": ("Promoter pledge yfinance pe nahi milta -> 'unknown' dikhaya, "
-                               "fabricate nahi kiya (Rule #66). Screener pe manually check karo."),
+            "note_en": ("This says how sustainable a dividend looks (payout, free cash flow, profit, debt, "
+                        "history). It says nothing about the share price (Rule #65). The cut radar lists dividends "
+                        "with a raised risk of a cut. Information only, not advice."),
+            "pledge_note_en": ("yfinance has no promoter pledge data, so it is shown as 'unknown'. "
+                               "You can check it on Screener."),
         },
         "rows": rows,
-        "lesson": ("Dividend-FIRE ke liye sabse bada risk = jis stock pe depend kar rahe woh "
-                   "dividend CUT kar de. Payout >100%, FCF coverage <1, EPS 2-3 saal gir raha, "
-                   "ya pichle 2 saal mein cut hua -> cut radar. Pledge unknown rehta (source "
-                   "nahi). Diagnostic, prediction nahi (Rule #65)."),
+        "lesson": ("If you live on dividends, the biggest risk is that a company you depend on cuts "
+                   "its dividend. A payout above 100%, negative free cash flow, falling profit or a "
+                   "cut in the last 2 years puts a holding on the cut radar. Promoter pledge stays "
+                   "unknown because there is no free source. It describes, it does not predict."),
     }
 
     # Rule #67 _meta — derived artifact, canonical source is the roadmap
